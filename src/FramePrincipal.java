@@ -291,6 +291,7 @@ public class FramePrincipal extends JFrame {
             String resultadoSemantico = "";
             String arbol = "";
             String anexoSemantico = "";
+            String codigoIntermedio = "";
 
             try {
 
@@ -383,6 +384,24 @@ public class FramePrincipal extends JFrame {
                             resultadoSem.append("   ").append(s).append("\n");
                         }
                     }
+
+                    // Código intermedio (código de tres direcciones).
+                    GeneradorCodigoIntermedio generador =
+                            new GeneradorCodigoIntermedio();
+                    generador.generar(parser.obtenerRaiz());
+                    codigoIntermedio = generador.obtenerCodigo();
+
+                    resultadoSem.append(
+                            "\n========== CÓDIGO INTERMEDIO ==========\n"
+                    );
+
+                    if (codigoIntermedio.isEmpty()) {
+                        resultadoSem.append(
+                                "(no se generaron instrucciones)\n"
+                        );
+                    } else {
+                        resultadoSem.append(codigoIntermedio);
+                    }
                 } else {
                     for (String e : erroresSemanticos) {
                         resultadoSem.append(e).append("\n");
@@ -416,15 +435,20 @@ public class FramePrincipal extends JFrame {
             archivoTok(resultadoTok.toString(), rutaBase, nombre);
             archivoTab(tablaSimbolos, rutaBase, nombre, anexoSemantico);
             archivoArbol(arbol, rutaBase, nombre);
+            archivoCi(codigoIntermedio, rutaBase, nombre);
 
-            JOptionPane.showMessageDialog(
-                    null,
+            String mensajeArchivos =
                     "Archivos generados correctamente:\n"
                             + nombre + ".tok\n"
                             + nombre + ".tab\n"
                             + nombre + ".dep\n"
-                            + nombre + ".arb"
-            );
+                            + nombre + ".arb";
+
+            if (!codigoIntermedio.isEmpty()) {
+                mensajeArchivos += "\n" + nombre + ".ci";
+            }
+
+            JOptionPane.showMessageDialog(null, mensajeArchivos);
 
         } catch (Exception ex) {
 
@@ -602,6 +626,23 @@ public class FramePrincipal extends JFrame {
         JOptionPane.showMessageDialog(null, "Error al guardar .arb");
     }
 }
+
+    private void archivoCi(String contenido, String ruta, String nombre) {
+
+        try (PrintWriter escribir = new PrintWriter(
+                new FileWriter(ruta + File.separator + nombre + ".ci"))) {
+
+            escribir.println("==============================================");
+            escribir.println("      CÓDIGO INTERMEDIO (tres direcciones)");
+            escribir.println("==============================================");
+            escribir.println("Archivo analizado: " + nombre);
+            escribir.println("----------------------------------------------");
+            escribir.print(contenido);
+
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(null, "Error al guardar .ci");
+        }
+    }
 
     public static void main(String[] args) {
         new FramePrincipal().setVisible(true);
