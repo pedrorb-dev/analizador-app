@@ -1,0 +1,1 @@
+p#variablesvarenta;varentb;varcadmensaje;varboolbandera;codigoa=10;b=a*2+3;mensaje="hola";leerbol(bandera);printInt(a);printBool(bandera);ponerConsola(mensaje);printInt(4+6);si(9>4)entoncesprintInt(2);finwhile(a<b)a=a+1;finfin

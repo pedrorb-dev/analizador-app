@@ -1,0 +1,53 @@
+No | LEXEMA | TOKEN | REF
+1 | p# | Reservadas | 100
+2 | variables | Reservadas | 101
+3 | varent | Reservadas | 102
+4 | a | Identificador | 200
+5 | varent | Reservadas | 102
+6 | b | Identificador | 201
+7 | varcad | Reservadas | 103
+8 | mensaje | Identificador | 202
+9 | varbool | Reservadas | 104
+10 | bandera | Identificador | 203
+11 | codigo | Reservadas | 105
+12 | a | Identificador | 200
+13 | 10 | Numero | 300
+14 | b | Identificador | 201
+15 | a | Identificador | 200
+16 | 2 | Numero | 301
+17 | 3 | Numero | 302
+18 | mensaje | Identificador | 202
+19 | "hola" | Cadena | 400
+20 | leerbol | Reservadas | 106
+21 | bandera | Identificador | 203
+22 | printInt | Reservadas | 107
+23 | a | Identificador | 200
+24 | printBool | Reservadas | 108
+25 | bandera | Identificador | 203
+26 | ponerConsola | Reservadas | 109
+27 | mensaje | Identificador | 202
+28 | printInt | Reservadas | 107
+29 | 4 | Numero | 303
+30 | 6 | Numero | 304
+31 | si | Reservadas | 110
+32 | 9 | Numero | 305
+33 | 4 | Numero | 303
+34 | entonces | Reservadas | 111
+35 | printInt | Reservadas | 107
+36 | 2 | Numero | 301
+37 | fin | Reservadas | 112
+38 | while | Reservadas | 113
+39 | a | Identificador | 200
+40 | b | Identificador | 201
+41 | a | Identificador | 200
+42 | a | Identificador | 200
+43 | 1 | Numero | 306
+44 | fin | Reservadas | 112
+45 | fin | Reservadas | 112
+
+--- TABLA DE SÍMBOLOS DEL ANÁLISIS SEMÁNTICO ---
+LEXEMA | TIPO
+a | entero
+b | entero
+bandera | booleano
+mensaje | cadena

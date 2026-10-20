@@ -347,10 +347,9 @@ public class AnalizadorSemantico {
                 continue;
             }
 
-            // Al interpretar se escribe en consola y se anota la evaluación.
+            // Al interpretar se escribe en consola únicamente el valor.
             if (ejecutando && res != null && res.tieneValor) {
-                salida.add(funcion + "(" + textoExpresion(hijo) + ") => "
-                        + mostrarValor(res));
+                salida.add(mostrarValor(res));
                 evaluaciones.add("Línea " + instr.linea + ": " + funcion + "("
                         + textoExpresion(hijo) + ") => " + mostrarValor(res)
                         + " (" + tipoEnEspanol(res.tipo) + ")");
