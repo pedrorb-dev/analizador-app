@@ -16,9 +16,10 @@ import java.util.List;
  * - Asignación aritmética: los operandos se evalúan con una pila
  * (shunting-yard, respetando la prioridad * y / sobre + y -) y cada
  * reducción produce una instrucción con un temporal nuevo.
- * - Escritura (ponerConsola, printInt, printBool): "out <operando>".
- * - Lectura (leerent, leercad, leerbol): "read <variable>".
- * - Decisión SI: "siFalso <cond> goto L" al final del cuerpo la etiqueta.
+ * - Escritura (ponerConsola, printInt, printBool): "imprimir <operando>".
+ * - Lectura (leerent, leercad, leerbol): "leer <variable>".
+ * - Decisión SI: "siFalso <cond> irA <etiqueta>" y al final del cuerpo la
+ * etiqueta.
  * - Ciclo MIENTRAS: etiqueta inicial, condición, salto de salida,
  * cuerpo y salto incondicional de retorno a la condición.
  */
@@ -132,7 +133,7 @@ public class GeneradorCodigoIntermedio {
         }
     }
 
-    /** Escritura en consola: "out <operando>". */
+    /** Escritura en consola: "imprimir <operando>". */
     private void generarImprimir(NodoArbol instr) {
         for (NodoArbol hijo : instr.getHijos()) {
             if (!hijo.getNombre().equals("Expresión")) {
@@ -142,12 +143,12 @@ public class GeneradorCodigoIntermedio {
             String operando = evaluarExpresion(hijo);
 
             if (operando != null) {
-                instrucciones.add("out " + operando);
+                instrucciones.add("imprimir " + operando);
             }
         }
     }
 
-    /** Lectura de teclado: "read <variable>". */
+    /** Lectura de teclado: "leer <variable>". */
     private void generarLectura(NodoArbol instr) {
         for (NodoArbol hijo : instr.getHijos()) {
             if (!hijo.getNombre().startsWith("Variable:")) {
@@ -157,7 +158,7 @@ public class GeneradorCodigoIntermedio {
             String nombreVar = hijo.getNombre()
                     .substring("Variable:".length()).trim();
 
-            instrucciones.add("read " + nombreVar);
+            instrucciones.add("leer " + nombreVar);
         }
     }
 
@@ -166,7 +167,7 @@ public class GeneradorCodigoIntermedio {
      * salta a la etiqueta que sigue al cuerpo.
      *
      *     t = izq op der
-     *     siFalso t goto L
+     *     siFalso t irA L
      *     ... cuerpo ...
      *     L:
      */
@@ -176,7 +177,7 @@ public class GeneradorCodigoIntermedio {
         String etiquetaFin = nuevaEtiqueta();
 
         if (cond != null) {
-            instrucciones.add("siFalso " + cond + " goto " + etiquetaFin);
+            instrucciones.add("siFalso " + cond + " irA " + etiquetaFin);
         }
 
         generarCuerpo(instr);
@@ -188,9 +189,9 @@ public class GeneradorCodigoIntermedio {
      *
      *     L1:
      *     t = izq op der
-     *     siFalso t goto L2
+     *     siFalso t irA L2
      *     ... cuerpo ...
-     *     goto L1
+     *     irA L1
      *     L2:
      */
     private void generarBucle(NodoArbol instr) {
@@ -202,11 +203,11 @@ public class GeneradorCodigoIntermedio {
         String cond = evaluarCondicion(instr);
 
         if (cond != null) {
-            instrucciones.add("siFalso " + cond + " goto " + etiquetaFin);
+            instrucciones.add("siFalso " + cond + " irA " + etiquetaFin);
         }
 
         generarCuerpo(instr);
-        instrucciones.add("goto " + etiquetaInicio);
+        instrucciones.add("irA " + etiquetaInicio);
         instrucciones.add(etiquetaFin + ":");
     }
 

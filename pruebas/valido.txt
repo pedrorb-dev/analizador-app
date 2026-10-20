@@ -6,14 +6,14 @@ varcad mensaje;
 varbool bandera;
 codigo
 a = 20;
-b = a * 2 + 3;
+b = a * 4 + 2;
 mensaje = "hola";
 leerbol(bandera);
 printInt(a);
 printBool(bandera);
 ponerConsola(mensaje);
-printInt(4 + 6);
-si (9 < 4) entonces
+printInt(4 + 6 + 1);
+si (9 > 4) entonces
     printInt(2);
 fin
 while (a < b)

@@ -5,27 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Análizador semántico del lenguaje.
- *
- * Recorre el árbol sintáctico (AST) en UNA SOLA PASADA y comprueba:
- * - que toda variable usada esté declarada en el ámbito visible (alcance),
- * - que los tipos de expresiones, asignaciones y condiciones sean válidos,
- * - que las funciones (ponerConsola, printInt, printBool, leer*) reciban
- * argumentos compatibles con su operación.
- *
- * Para ello trabaja con las dos estructuras clásicas del análisis semántico:
- * - TABLA DE SÍMBOLOS: mapa (variable -> tipo) que se ALIMENTA al declarar
- * cada variable y se CONSULTA cada vez que una variable se usa.
- * - PILA SEMÁNTICA: pila de entradas (tipo + valor) con la que se evalúan
- * las expresiones de abajo hacia arriba, aplicando PLEGADO DE CONSTANTES
- * cuando ambos operandos son literales.
- *
- * El ÁMBITO se respeta con una pila de scopes: cada cuerpo de SI o MIENTRAS
- * abre un ámbito nuevo y las variables se buscan de adentro hacia afuera.
- *
- * Los errores se reportan todos juntos al final, indicando Renglón y Columna.
- */
+
 public class AnalizadorSemantico {
 
     /** Los tres tipos de datos que maneja el lenguaje. */
@@ -35,11 +15,7 @@ public class AnalizadorSemantico {
         BOOL
     }
 
-    /**
-     * Entrada de la pila semántica.
-     * Guarda el tipo calculado de la expresión y, si es constante,
-     * su valor asociado (numérico, de cadena o booleano).
-     */
+    
     private static class EntradaSemantica {
 
         Tipo tipo;
@@ -85,12 +61,6 @@ public class AnalizadorSemantico {
     // =====================================================================
 
     /**
-     * Analiza el programa completo en UNA SOLA PASADA sobre el árbol.
-     *
-     * Primero se recorre la SECCION VARIABLES (que alimenta la tabla de
-     * símbolos) y después la SECCION CODIGO (que usa la tabla): así, en una
-     * única pasada se declara y se verifica cada instrucción en orden.
-     *
      * @param raiz raíz del árbol sintáctico (PROGRAMA)
      * @return lista de errores semánticos (vacía si el programa es válido)
      */
@@ -125,15 +95,6 @@ public class AnalizadorSemantico {
     }
 
     /**
-     * Interpreta el programa sobre el árbol para calcular los valores reales
-     * de las expresiones. Solo debe invocarse cuando el análisis semántico
-     * (comprobación de tipos) terminó sin errores.
-     *
-     * Inicializa cada variable con su valor por defecto, recorre la sección
-     * código y, al encontrar asignaciones, impresiones y condiciones, evalúa
-     * las expresiones con los valores actuales de las variables, llenando la
-     * salida de consola y la lista de evaluaciones.
-     *
      * @param raiz raíz del árbol sintáctico (PROGRAMA)
      */
     public void interpretar(NodoArbol raiz) {
