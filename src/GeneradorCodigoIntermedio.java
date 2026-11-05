@@ -7,26 +7,50 @@ import java.util.List;
  * Generación de código intermedio del lenguaje.
  *
  * Recorre el árbol sintáctico (AST) ya validado por el análisis semántico
- * y lo traduce a CÓDIGO DE TRES DIRECCIONES, el modelo clásico de código
- * intermedio: cada instrucción combina como máximo dos operandos y un
- * operador, usando TEMPORALES (t1, t2, ...) para los resultados parciales
- * y ETIQUETAS (L1, L2, ...) para el flujo de control.
+ * y lo traduce a CUÁDRUPLOS, la representación clásica de código intermedio
+ * en los compiladores. Cada cuádruplo es una tupla de cuatro elementos:
+ *
+ *     ( operador , operando 1 , operando 2 , resultado )
+ *
+ * Los operandos sin uso se escriben como "_" y los resultados parciales se
+ * guardan en TEMPORALES (t1, t2, ...). El flujo de control se expresa con
+ * saltos a ETIQUETAS (L1, L2, ...), que señalan el número de la instrucción
+ * a la que se debe continuar.
  *
  * Traducción de cada instrucción:
  * - Asignación aritmética: los operandos se evalúan con una pila
  * (shunting-yard, respetando la prioridad * y / sobre + y -) y cada
- * reducción produce una instrucción con un temporal nuevo.
- * - Escritura (ponerConsola, printInt, printBool): "imprimir <operando>".
- * - Lectura (leerent, leercad, leerbol): "leer <variable>".
- * - Decisión SI: "siFalso <cond> irA <etiqueta>" y al final del cuerpo la
- * etiqueta.
+ * reducción produce un cuádruplo con un temporal nuevo.
+ * - Escritura (ponerConsola, printInt, printBool): ("imprimir", arg, _, _).
+ * - Lectura (leerent, leercad, leerbol): ("leer", _, _, variable).
+ * - Decisión SI: evaluación de la condición, salto si falsa y etiqueta
+ * de fin del cuerpo.
  * - Ciclo MIENTRAS: etiqueta inicial, condición, salto de salida,
  * cuerpo y salto incondicional de retorno a la condición.
  */
 public class GeneradorCodigoIntermedio {
 
-    /** Instrucciones de código intermedio generadas, en orden. */
-    private final List<String> instrucciones = new ArrayList<>();
+    /**
+     * Cuádruplo del código intermedio: operador y hasta tres operandos
+     * (operando 1, operando 2 y resultado). Los no usados valen "_".
+     */
+    private static class Cuadruplo {
+
+        String op;
+        String arg1;
+        String arg2;
+        String resultado;
+
+        Cuadruplo(String op, String arg1, String arg2, String resultado) {
+            this.op = op;
+            this.arg1 = arg1;
+            this.arg2 = arg2;
+            this.resultado = resultado;
+        }
+    }
+
+    /** Cuádruplos generados, en orden de ejecución. */
+    private final List<Cuadruplo> cuadruplos = new ArrayList<>();
 
     /** Contador para crear temporales nuevos (t1, t2, ...). */
     private int contadorTemporal = 1;
@@ -39,22 +63,22 @@ public class GeneradorCodigoIntermedio {
     // =====================================================================
 
     /**
-     * Genera el código intermedio del programa completo.
+     * Genera el código intermedio (cuádruplos) del programa completo.
      *
      * Solo debe invocarse cuando el análisis semántico terminó sin errores,
      * de modo que toda variable usada ya está declarada y los tipos son
      * correctos.
      *
      * @param raiz raíz del árbol sintáctico (PROGRAMA)
-     * @return lista de instrucciones de código de tres direcciones
+     * @return lista con el texto de cada cuádruplo generado
      */
     public List<String> generar(NodoArbol raiz) {
-        instrucciones.clear();
+        cuadruplos.clear();
         contadorTemporal = 1;
         contadorEtiqueta = 1;
 
         if (raiz == null) {
-            return instrucciones;
+            return new ArrayList<String>();
         }
 
         for (NodoArbol hijo : raiz.getHijos()) {
@@ -65,25 +89,97 @@ public class GeneradorCodigoIntermedio {
             }
         }
 
-        return instrucciones;
+        List<String> texto = new ArrayList<>();
+
+        int num = 1;
+
+        for (Cuadruplo c : cuadruplos) {
+            texto.add(num + ". (" + c.op + ", " + c.arg1 + ", "
+                    + c.arg2 + ", " + c.resultado + ")");
+            num++;
+        }
+
+        return texto;
     }
 
-    /** Devuelve el código intermedio generado como texto, una instrucción por renglón. */
+    /**
+     * Devuelve los cuádruplos como texto: primero el código legible en
+     * notación de tres direcciones y después la tabla de cuádruplos.
+     */
     public String obtenerCodigo() {
+        return textoLegible() + "\n" + textoCuadruplos();
+    }
+
+    /** Devuelve solo la tabla de cuádruplos, con columnas y numeración. */
+    public String obtenerCuadruplos() {
+        return textoCuadruplos();
+    }
+
+    // =====================================================================
+    // Texto de salida
+    // =====================================================================
+
+    /** Reconstruye el código en notación legible de tres direcciones. */
+    private String textoLegible() {
         StringBuilder sb = new StringBuilder();
 
-        for (String ins : instrucciones) {
-            sb.append(ins).append("\n");
+        for (Cuadruplo c : cuadruplos) {
+            if (c.op.startsWith("L") && c.op.endsWith(":")) {
+                sb.append(c.op).append("\n");
+            } else if (c.op.equals("=")) {
+                sb.append(c.resultado).append(" = ").append(c.arg1).append("\n");
+            } else if (c.op.equals("imprimir")) {
+                sb.append("imprimir ").append(c.arg1).append("\n");
+            } else if (c.op.equals("leer")) {
+                sb.append("leer ").append(c.resultado).append("\n");
+            } else if (c.op.equals("irA")) {
+                sb.append("irA ").append(c.resultado).append("\n");
+            } else if (c.op.equals("siFalso")) {
+                sb.append("siFalso ").append(c.arg1)
+                        .append(" irA ").append(c.resultado).append("\n");
+            } else {
+                sb.append(c.resultado).append(" = ").append(c.arg1)
+                        .append(" ").append(c.op).append(" ")
+                        .append(c.arg2).append("\n");
+            }
         }
 
         return sb.toString();
+    }
+
+    /** Escribe la tabla de cuádruplos numerada, con encabezado y columnas. */
+    private String textoCuadruplos() {
+        StringBuilder sb = new StringBuilder();
+
+        sb.append(String.format("%-4s | %-10s | %-10s | %-10s | %s\n",
+                "No", "Operador", "Operando 1", "Operando 2", "Resultado"));
+        sb.append(
+                "-----+------------+------------+------------+-----------\n");
+
+        int num = 1;
+
+        for (Cuadruplo c : cuadruplos) {
+            sb.append(String.format("%-4d | %-10s | %-10s | %-10s | %s\n",
+                    num, c.op, c.arg1, c.arg2, c.resultado));
+            num++;
+        }
+
+        return sb.toString();
+    }
+
+    /**
+     * Agrega un cuádruplo a la lista. El número del cuádruplo es su
+     * posición en la tabla (la instrucción 1 es la posición 0).
+     */
+    private void emitir(String op, String arg1, String arg2, String resultado) {
+        cuadruplos.add(new Cuadruplo(op, arg1, arg2, resultado));
     }
 
     // =====================================================================
     // Instrucciones
     // =====================================================================
 
-    /** Traduce cada tipo de instrucción a código de tres direcciones. */
+    /** Traduce cada tipo de instrucción a cuádruplos. */
     private void generarInstruccion(NodoArbol instr) {
         String nombre = instr.getNombre();
 
@@ -106,7 +202,11 @@ public class GeneradorCodigoIntermedio {
         }
     }
 
-    /** Asignación: se evalúa la expresión y se almacena en la variable. */
+    /**
+     * Asignación: se evalúa la expresión y se almacena en la variable.
+     *
+     *     ( = , expresión , _ , variable )
+     */
     private void generarAsignacion(NodoArbol instr) {
         String nombreVar = null;
         NodoArbol nodoExpr = null;
@@ -126,14 +226,12 @@ public class GeneradorCodigoIntermedio {
 
         String operando = evaluarExpresion(nodoExpr);
 
-        // "a = 10" o "a = b" si la expresión es un solo operando;
-        // si hubo operaciones aritméticas, ya quedó en un temporal.
         if (operando != null) {
-            instrucciones.add(nombreVar + " = " + operando);
+            emitir("=", operando, "_", nombreVar);
         }
     }
 
-    /** Escritura en consola: "imprimir <operando>". */
+    /** Escritura en consola: ( imprimir , expresión , _ , _ ). */
     private void generarImprimir(NodoArbol instr) {
         for (NodoArbol hijo : instr.getHijos()) {
             if (!hijo.getNombre().equals("Expresión")) {
@@ -143,12 +241,12 @@ public class GeneradorCodigoIntermedio {
             String operando = evaluarExpresion(hijo);
 
             if (operando != null) {
-                instrucciones.add("imprimir " + operando);
+                emitir("imprimir", operando, "_", "_");
             }
         }
     }
 
-    /** Lectura de teclado: "leer <variable>". */
+    /** Lectura de teclado: ( leer , _ , _ , variable ). */
     private void generarLectura(NodoArbol instr) {
         for (NodoArbol hijo : instr.getHijos()) {
             if (!hijo.getNombre().startsWith("Variable:")) {
@@ -158,7 +256,7 @@ public class GeneradorCodigoIntermedio {
             String nombreVar = hijo.getNombre()
                     .substring("Variable:".length()).trim();
 
-            instrucciones.add("leer " + nombreVar);
+            emitir("leer", "_", "_", nombreVar);
         }
     }
 
@@ -166,10 +264,10 @@ public class GeneradorCodigoIntermedio {
      * Decisión SI: se evalúa la condición en un temporal; si es falsa se
      * salta a la etiqueta que sigue al cuerpo.
      *
-     *     t = izq op der
-     *     siFalso t irA L
+     *     ( opRel , izq , der , t )
+     *     ( siFalso , t , _ , L )
      *     ... cuerpo ...
-     *     L:
+     *     ( L: , _ , _ , _ )
      */
     private void generarCondicional(NodoArbol instr) {
         String cond = evaluarCondicion(instr);
@@ -177,41 +275,41 @@ public class GeneradorCodigoIntermedio {
         String etiquetaFin = nuevaEtiqueta();
 
         if (cond != null) {
-            instrucciones.add("siFalso " + cond + " irA " + etiquetaFin);
+            emitir("siFalso", cond, "_", etiquetaFin);
         }
 
         generarCuerpo(instr);
-        instrucciones.add(etiquetaFin + ":");
+        emitir(etiquetaFin + ":", "_", "_", "_");
     }
 
     /**
      * Ciclo MIENTRAS: la condición se reevalúa en cada vuelta.
      *
-     *     L1:
-     *     t = izq op der
-     *     siFalso t irA L2
+     *     ( L1: , _ , _ , _ )
+     *     ( opRel , izq , der , t )
+     *     ( siFalso , t , _ , L2 )
      *     ... cuerpo ...
-     *     irA L1
-     *     L2:
+     *     ( irA , _ , _ , L1 )
+     *     ( L2: , _ , _ , _ )
      */
     private void generarBucle(NodoArbol instr) {
         String etiquetaInicio = nuevaEtiqueta();
         String etiquetaFin = nuevaEtiqueta();
 
-        instrucciones.add(etiquetaInicio + ":");
+        emitir(etiquetaInicio + ":", "_", "_", "_");
 
         String cond = evaluarCondicion(instr);
 
         if (cond != null) {
-            instrucciones.add("siFalso " + cond + " irA " + etiquetaFin);
+            emitir("siFalso", cond, "_", etiquetaFin);
         }
 
         generarCuerpo(instr);
-        instrucciones.add("irA " + etiquetaInicio);
-        instrucciones.add(etiquetaFin + ":");
+        emitir("irA", "_", "_", etiquetaInicio);
+        emitir(etiquetaFin + ":", "_", "_", "_");
     }
 
-    /** Genera el código de todas las instrucciones del cuerpo de un SI o MIENTRAS. */
+    /** Genera los cuádruplos de todas las instrucciones del cuerpo de un SI o MIENTRAS. */
     private void generarCuerpo(NodoArbol instr) {
         for (NodoArbol hijo : instr.getHijos()) {
             if (hijo.getNombre().startsWith("Cuerpo")) {
@@ -224,8 +322,8 @@ public class GeneradorCodigoIntermedio {
 
     /**
      * Evalúa la condición relacional de un SI o MIENTRAS y devuelve el
-     * operando que la contiene (un temporal, salvo que ambos lados sean
-     * operandos simples).
+     * temporal que contiene su resultado (los cuádruplos de la condición
+     * se emiten durante la evaluación).
      */
     private String evaluarCondicion(NodoArbol instr) {
         NodoArbol exprIzq = null;
@@ -257,7 +355,7 @@ public class GeneradorCodigoIntermedio {
         }
 
         String temporal = nuevoTemporal();
-        instrucciones.add(temporal + " = " + izq + " " + opRel + " " + der);
+        emitir(opRel, izq, der, temporal);
         return temporal;
     }
 
@@ -271,8 +369,8 @@ public class GeneradorCodigoIntermedio {
      * último temporal generado si la expresión combina varios operandos.
      *
      * Los operandos se apilan y los operadores se reducen con prioridad
-     * (* y / antes que + y -); cada reducción escribe una instrucción del
-     * tipo "t1 = a * b" con un temporal nuevo.
+     * (* y / antes que + y -); cada reducción emite un cuádruplo del tipo
+     * ( op , a , b , t ) con un temporal nuevo.
      */
     private String evaluarExpresion(NodoArbol exp) {
         if (exp == null || !exp.getNombre().equals("Expresión")) {
@@ -319,8 +417,8 @@ public class GeneradorCodigoIntermedio {
     }
 
     /**
-     * Un paso de reducción: desapila dos operandos y un operador, escribe la
-     * instrucción con un temporal nuevo y vuelve a apilar el resultado.
+     * Un paso de reducción: desapila dos operandos y un operador, emite el
+     * cuádruplo con un temporal nuevo y vuelve a apilar el resultado.
      */
     private void reducir(Deque<String> operadores, Deque<String> operandos) {
         String op = operadores.pop();
@@ -332,7 +430,7 @@ public class GeneradorCodigoIntermedio {
         }
 
         String temporal = nuevoTemporal();
-        instrucciones.add(temporal + " = " + izq + " " + op + " " + der);
+        emitir(op, izq, der, temporal);
         operandos.push(temporal);
     }
 

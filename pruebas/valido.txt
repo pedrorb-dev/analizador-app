@@ -12,7 +12,7 @@ leerbol(bandera);
 printInt(a);
 printBool(bandera);
 ponerConsola(mensaje);
-printInt(4 + 6 + 1);
+printInt(4+9*5);
 si (9 > 4) entonces
     printInt(2);
 fin

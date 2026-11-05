@@ -385,14 +385,15 @@ public class FramePrincipal extends JFrame {
                         }
                     }
 
-                    // Código intermedio (código de tres direcciones).
+                    // Código intermedio (tabla de cuádruplos).
                     GeneradorCodigoIntermedio generador =
                             new GeneradorCodigoIntermedio();
                     generador.generar(parser.obtenerRaiz());
                     codigoIntermedio = generador.obtenerCodigo();
 
                     resultadoSem.append(
-                            "\n========== CÓDIGO INTERMEDIO ==========\n"
+                            "\n========== CÓDIGO INTERMEDIO "
+                                    + "(TABLA DE CUÁDRUPLOS) ==========\n"
                     );
 
                     if (codigoIntermedio.isEmpty()) {
@@ -633,7 +634,7 @@ public class FramePrincipal extends JFrame {
                 new FileWriter(ruta + File.separator + nombre + ".ci"))) {
 
             escribir.println("==============================================");
-            escribir.println("      CÓDIGO INTERMEDIO (tres direcciones)");
+            escribir.println("   CÓDIGO INTERMEDIO (TABLA DE CUÁDRUPLOS)");
             escribir.println("==============================================");
             escribir.println("Archivo analizado: " + nombre);
             escribir.println("----------------------------------------------");
