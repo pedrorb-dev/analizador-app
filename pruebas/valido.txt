@@ -2,11 +2,14 @@ p#
 variables
 varent a;
 varent b;
+varent c;
 varcad mensaje;
 varbool bandera;
 codigo
 a = 20;
 b = a * 4 + 2;
+c = 4 * (a+b) - 5 / (b+a) + (a+b);
+printInt(c);
 mensaje = "hola";
 leerbol(bandera);
 printInt(a);

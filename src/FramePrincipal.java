@@ -293,6 +293,7 @@ public class FramePrincipal extends JFrame {
             String anexoSemantico = "";
             String codigoIntermedio = "";
             String codigoOptimizado = "";
+            String detalleOptimizacion = "";
 
             try {
 
@@ -421,6 +422,30 @@ public class FramePrincipal extends JFrame {
                                 + optimizador.formatear(cuadruplosOptimizados);
                     }
 
+                    String trazaOptimizacion = optimizador.obtenerTraza();
+                    String cadenaC = "";
+                    String cambiosC = "";
+
+                    if (tablaSem.containsKey("c")) {
+                        cadenaC = optimizador.obtenerCadenaDe("c");
+                        cambiosC = optimizador.obtenerTrazaDe("c");
+                    }
+
+                    StringBuilder detalle = new StringBuilder();
+
+                    if (!cadenaC.isEmpty()) {
+                        detalle.append("CADENA ORIGINAL DE c\n")
+                                .append(cadenaC)
+                                .append("\nCAMBIOS QUE AFECTAN A c\n")
+                                .append(cambiosC.isEmpty()
+                                        ? "(ninguno)\n" : cambiosC)
+                                .append("\n");
+                    }
+
+                    detalle.append("TRAZA COMPLETA\n")
+                            .append(trazaOptimizacion);
+                    detalleOptimizacion = detalle.toString();
+
                     resultadoSem.append(
                             "\n========== OPTIMIZACIÓN "
                                     + "(ANTES/DESPUÉS) ==========\n"
@@ -428,6 +453,20 @@ public class FramePrincipal extends JFrame {
 
                     resultadoSem.append("--- ANTES ---\n");
                     resultadoSem.append(codigoIntermedio);
+
+                    resultadoSem.append("\n--- PASOS ---\n");
+
+                    if (!cadenaC.isEmpty()) {
+                        resultadoSem.append("Cadena original de c:\n")
+                                .append(cadenaC)
+                                .append("\nCambios que afectan a c:\n")
+                                .append(cambiosC.isEmpty()
+                                        ? "(ninguno)\n" : cambiosC)
+                                .append("\n");
+                    }
+
+                    resultadoSem.append("Traza completa:\n")
+                            .append(trazaOptimizacion);
 
                     resultadoSem.append("\n--- DESPUÉS ---\n");
                     resultadoSem.append(codigoOptimizado.isEmpty()
@@ -467,7 +506,8 @@ public class FramePrincipal extends JFrame {
             archivoTab(tablaSimbolos, rutaBase, nombre, anexoSemantico);
             archivoArbol(arbol, rutaBase, nombre);
             archivoCi(codigoIntermedio, rutaBase, nombre);
-            archivoOpt(codigoOptimizado, rutaBase, nombre);
+            archivoOpt(codigoOptimizado, detalleOptimizacion,
+                    rutaBase, nombre);
 
             String mensajeArchivos =
                     "Archivos generados correctamente:\n"
@@ -680,17 +720,26 @@ public class FramePrincipal extends JFrame {
         }
     }
 
-    private void archivoOpt(String contenido, String ruta, String nombre) {
+    private void archivoOpt(String contenido, String traza,
+            String ruta, String nombre) {
 
         try (PrintWriter escribir = new PrintWriter(
                 new FileWriter(ruta + File.separator + nombre + ".opt"))) {
 
             escribir.println("==============================================");
-            escribir.println("   CÓDIGO INTERMEDIO (TABLA DE CUÁDRUPLOS)");
+            escribir.println("   CÓDIGO INTERMEDIO OPTIMIZADO");
             escribir.println("==============================================");
             escribir.println("Archivo analizado: " + nombre);
             escribir.println("----------------------------------------------");
             escribir.print(contenido);
+
+            if (traza != null && !traza.isEmpty()) {
+                escribir.println();
+                escribir.println("----------------------------------------------");
+                escribir.println("        PASOS DE LA OPTIMIZACIÓN");
+                escribir.println("----------------------------------------------");
+                escribir.print(traza);
+            }
 
         } catch (Exception e) {
             JOptionPane.showMessageDialog(null, "Error al guardar .opt");

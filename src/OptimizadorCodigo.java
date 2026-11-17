@@ -17,13 +17,50 @@ public class OptimizadorCodigo {
     /** Límite de iteraciones de los pases locales hasta alcanzar punto fijo. */
     private static final int MAX_ITERACIONES = 10;
 
-    /**
-     * Devuelve una lista optimizada a partir de los cuádruplos de entrada.
-     * La entrada nunca se modifica: se trabaja siempre sobre una copia.
-     *
-     * @param entrada cuádruplos crudos generados por el código intermedio
-     * @return lista nueva con los cuádruplos optimizados
-     */
+    /** Copia del código original, usada para explicar la cadena de una variable. */
+    private List<GeneradorCodigoIntermedio.Cuadruplo> original = new ArrayList<>();
+
+    /** Renombramientos hechos por CSE, para seguir la traza de una variable. */
+    private final Map<String, String> renombres = new HashMap<>();
+
+    /** Registro estructurado de las transformaciones aplicadas. */
+    private final List<PasoOptimizacion> traza = new ArrayList<>();
+
+    /** Un cambio concreto aplicado por un pase en una iteración. */
+    private static class PasoOptimizacion {
+
+        final int iteracion;
+        final String nombre;
+        final String detalle;
+
+        PasoOptimizacion(int iteracion, String nombre, String detalle) {
+            this.iteracion = iteracion;
+            this.nombre = nombre;
+            this.detalle = detalle;
+        }
+    }
+
+    /** Iteración actual del ciclo de punto fijo. */
+    private int iteracion = 0;
+
+    /** Expresión ya calculada: operandos y temporal que guarda su valor. */
+    private static class ExpresionDisponible {
+
+        final String op1;
+        final String op2;
+        final String temporal;
+
+        ExpresionDisponible(String op1, String op2, String temporal) {
+            this.op1 = op1;
+            this.op2 = op2;
+            this.temporal = temporal;
+        }
+
+        boolean usa(String nombre) {
+            return op1.equals(nombre) || op2.equals(nombre);
+        }
+    }
+
     public List<GeneradorCodigoIntermedio.Cuadruplo> optimizar(
             List<GeneradorCodigoIntermedio.Cuadruplo> entrada) {
 
@@ -38,10 +75,23 @@ public class OptimizadorCodigo {
                     c.op, c.arg1, c.arg2, c.resultado));
         }
 
+        original = copiar(salida);
+        renombres.clear();
+        traza.clear();
+        iteracion = 0;
+        traza.add(new PasoOptimizacion(0, "Inicio",
+                salida.size() + " cuádruplos"));
+
         for (int i = 0; i < MAX_ITERACIONES; i++) {
+            iteracion = i + 1;
+
             boolean cambio = plegarConstantes(salida);
 
             if (propagarConstantes(salida)) {
+                cambio = true;
+            }
+
+            if (eliminarSubexpresionesComunes(salida)) {
                 cambio = true;
             }
 
@@ -62,7 +112,231 @@ public class OptimizadorCodigo {
             }
         }
 
+        traza.add(new PasoOptimizacion(0, "Fin",
+                salida.size() + " cuádruplos"));
         return salida;
+    }
+
+    /** Copia profunda de una lista de cuádruplos. */
+    private List<GeneradorCodigoIntermedio.Cuadruplo> copiar(
+            List<GeneradorCodigoIntermedio.Cuadruplo> lista) {
+
+        List<GeneradorCodigoIntermedio.Cuadruplo> copia = new ArrayList<>();
+
+        for (GeneradorCodigoIntermedio.Cuadruplo c : lista) {
+            copia.add(new GeneradorCodigoIntermedio.Cuadruplo(
+                    c.op, c.arg1, c.arg2, c.resultado));
+        }
+
+        return copia;
+    }
+
+    /** Añade un cambio a la traza, indicando la iteración que lo produjo. */
+    private void registrar(String paso, String detalle) {
+        traza.add(new PasoOptimizacion(iteracion, paso, detalle));
+    }
+
+    /** Representa un cuádruplo con la misma notación legible del .ci. */
+    private String textoCuadruplo(GeneradorCodigoIntermedio.Cuadruplo c) {
+        if (esEtiqueta(c.op)) {
+            return c.op;
+        }
+        if (c.op.equals("=")) {
+            return c.resultado + " = " + c.arg1;
+        }
+        if (c.op.equals("imprimir")) {
+            return "imprimir " + c.arg1;
+        }
+        if (c.op.equals("leer")) {
+            return "leer " + c.resultado;
+        }
+        if (c.op.equals("irA")) {
+            return "irA " + c.resultado;
+        }
+        if (c.op.equals("siFalso")) {
+            return "siFalso " + c.arg1 + " irA " + c.resultado;
+        }
+        return c.resultado + " = " + c.arg1 + " " + c.op + " " + c.arg2;
+    }
+
+    /** Devuelve toda la traza de optimización como texto. */
+    public String obtenerTraza() {
+        return formatearTraza(traza);
+    }
+
+    /** Devuelve los cuádruplos originales que intervienen en una variable. */
+    public String obtenerCadenaDe(String variable) {
+        Set<String> nombres = nombresRelacionados(variable, false);
+
+        if (nombres.isEmpty()) {
+            return "";
+        }
+
+        StringBuilder sb = new StringBuilder();
+        int limite = original.size() - 1;
+
+        for (int i = 0; i < original.size(); i++) {
+            GeneradorCodigoIntermedio.Cuadruplo c = original.get(i);
+
+            if (c.op.equals("imprimir") && c.arg1.equals(variable)) {
+                limite = i;
+                break;
+            }
+        }
+
+        for (int i = 0; i <= limite; i++) {
+            GeneradorCodigoIntermedio.Cuadruplo c = original.get(i);
+
+            if (nombres.contains(c.resultado)
+                    || (c.op.equals("imprimir") && nombres.contains(c.arg1))) {
+                sb.append("    ").append(textoCuadruplo(c)).append('\n');
+            }
+        }
+
+        return sb.toString();
+    }
+
+    /** Devuelve solo los cambios de la traza relacionados con una variable. */
+    public String obtenerTrazaDe(String variable) {
+        Set<String> nombres = expandirConRenombres(
+                nombresRelacionados(variable, true));
+        List<PasoOptimizacion> filtrados = new ArrayList<>();
+
+        for (PasoOptimizacion paso : traza) {
+            if (mencionaAlgunNombre(paso.detalle, nombres)) {
+                filtrados.add(paso);
+            }
+        }
+
+        return formatearTraza(filtrados);
+    }
+
+    /** Presenta la traza agrupada por iteraciones y numerada. */
+    private String formatearTraza(List<PasoOptimizacion> pasos) {
+        StringBuilder sb = new StringBuilder();
+        int iteracionActual = -1;
+        int numero = 0;
+
+        for (PasoOptimizacion paso : pasos) {
+            if (paso.iteracion == 0) {
+                if (sb.length() > 0) {
+                    sb.append('\n');
+                }
+                sb.append(paso.nombre).append(": ")
+                        .append(paso.detalle).append('\n');
+                continue;
+            }
+
+            if (paso.iteracion != iteracionActual) {
+                if (iteracionActual != -1) {
+                    sb.append('\n');
+                }
+                sb.append("Iteración ").append(paso.iteracion).append('\n');
+                iteracionActual = paso.iteracion;
+                numero = 0;
+            }
+
+            numero++;
+            sb.append("  ").append(numero).append(") ")
+                    .append(paso.nombre).append('\n')
+                    .append("     ").append(paso.detalle).append('\n');
+        }
+
+        return sb.toString();
+    }
+
+    /** Nombres definidos en el código original que alimentan la variable. */
+    private Set<String> nombresRelacionados(String variable,
+            boolean soloTemporales) {
+        Set<String> nombres = new HashSet<>();
+        Set<String> definidos = new HashSet<>();
+
+        if (variable == null || variable.isEmpty()) {
+            return nombres;
+        }
+
+        for (GeneradorCodigoIntermedio.Cuadruplo c : original) {
+            if (!c.resultado.equals("_")) {
+                definidos.add(c.resultado);
+            }
+        }
+
+        nombres.add(variable);
+        boolean cambio;
+
+        do {
+            cambio = false;
+
+            for (int i = original.size() - 1; i >= 0; i--) {
+                GeneradorCodigoIntermedio.Cuadruplo c = original.get(i);
+
+                if (!nombres.contains(c.resultado)) {
+                    continue;
+                }
+
+                if (definidos.contains(c.arg1)
+                        && (!soloTemporales || esTemporal(c.arg1)
+                                || c.arg1.equals(variable))
+                        && nombres.add(c.arg1)) {
+                    cambio = true;
+                }
+                if (definidos.contains(c.arg2)
+                        && (!soloTemporales || esTemporal(c.arg2)
+                                || c.arg2.equals(variable))
+                        && nombres.add(c.arg2)) {
+                    cambio = true;
+                }
+            }
+        } while (cambio);
+
+        return nombres;
+    }
+
+    /** Indica si el nombre es un temporal generado (t1, t2, ...). */
+    private boolean esTemporal(String nombre) {
+        return nombre != null && nombre.length() > 1
+                && nombre.charAt(0) == 't'
+                && Character.isDigit(nombre.charAt(1));
+    }
+
+    /** Incluye alias introducidos por CSE para no perder pasos de la traza. */
+    private Set<String> expandirConRenombres(Set<String> nombres) {
+        Set<String> expandidos = new HashSet<>(nombres);
+        boolean cambio;
+
+        do {
+            cambio = false;
+
+            for (Map.Entry<String, String> e : renombres.entrySet()) {
+                if (expandidos.contains(e.getKey())
+                        && expandidos.add(e.getValue())) {
+                    cambio = true;
+                }
+                if (expandidos.contains(e.getValue())
+                        && expandidos.add(e.getKey())) {
+                    cambio = true;
+                }
+            }
+        } while (cambio);
+
+        return expandidos;
+    }
+
+    /** Indica si una línea de la traza menciona alguno de los nombres dados. */
+    private boolean mencionaAlgunNombre(String texto, Set<String> nombres) {
+        if (nombres.isEmpty()) {
+            return false;
+        }
+
+        String[] tokens = texto.split("[^A-Za-z0-9_]+");
+
+        for (String token : tokens) {
+            if (nombres.contains(token)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -92,10 +366,15 @@ public class OptimizadorCodigo {
                 continue;
             }
 
+            String antes = textoCuadruplo(c);
+
             c.op = "=";
             c.arg1 = valor;
             c.arg2 = "_";
             cambio = true;
+
+            registrar("Plegado de constantes",
+                    antes + "  ->  " + textoCuadruplo(c));
         }
 
         return cambio;
@@ -158,7 +437,7 @@ public class OptimizadorCodigo {
     }
 
     /**
-     * Propagación de constantes: mantiene un mapa variable/temporal → literal
+     * Propagación de constantes: mantiene un mapa variable/temporal -> literal
      * y sustituye los usos posteriores conocidos. El mapa se descarta en
      * etiquetas y saltos, y se actualiza ante reasignaciones o lecturas.
      *
@@ -217,7 +496,10 @@ public class OptimizadorCodigo {
             Map<String, String> constantes) {
 
         if (constantes.containsKey(c.arg1)) {
+            String antes = textoCuadruplo(c);
             c.arg1 = constantes.get(c.arg1);
+            registrar("Propagación de constantes",
+                    antes + "  ->  " + textoCuadruplo(c));
             return true;
         }
 
@@ -229,7 +511,10 @@ public class OptimizadorCodigo {
             Map<String, String> constantes) {
 
         if (constantes.containsKey(c.arg2)) {
+            String antes = textoCuadruplo(c);
             c.arg2 = constantes.get(c.arg2);
+            registrar("Propagación de constantes",
+                    antes + "  ->  " + textoCuadruplo(c));
             return true;
         }
 
@@ -239,6 +524,98 @@ public class OptimizadorCodigo {
     /** Indica si el operador es la definición de una etiqueta (L#:). */
     private boolean esEtiqueta(String op) {
         return op.startsWith("L") && op.endsWith(":");
+    }
+
+    private boolean eliminarSubexpresionesComunes(
+            List<GeneradorCodigoIntermedio.Cuadruplo> lista) {
+
+        Map<String, ExpresionDisponible> disponibles = new HashMap<>();
+        boolean cambio = false;
+
+        for (int i = 0; i < lista.size(); i++) {
+            GeneradorCodigoIntermedio.Cuadruplo c = lista.get(i);
+            String op = c.op;
+
+            if (esEtiqueta(op) || op.equals("irA") || op.equals("siFalso")) {
+                disponibles.clear();
+
+            } else if (op.equals("leer") || op.equals("=")) {
+                invalidarClavesCon(disponibles, c.resultado);
+
+            } else if (esOperadorExpresion(op)) {
+                String clave = claveCanonica(op, c.arg1, c.arg2);
+                ExpresionDisponible existente = disponibles.get(clave);
+
+                if (existente != null && !existente.temporal.equals(c.resultado)) {
+                    String antes = textoCuadruplo(c);
+                    String viejo = c.resultado;
+                    String nuevo = existente.temporal;
+
+                    renombrar(lista, i + 1, viejo, nuevo);
+                    renombres.put(viejo, nuevo);
+                    lista.remove(i);
+                    i--;
+                    cambio = true;
+
+                    registrar("Subexpresión común", antes
+                            + "  ->  eliminado; usos de "
+                            + viejo + " -> " + nuevo);
+                } else {
+                    disponibles.put(clave,
+                            new ExpresionDisponible(c.arg1, c.arg2, c.resultado));
+                }
+            }
+        }
+
+        return cambio;
+    }
+
+    /** Operadores aritméticos y relacionales que pueden ser subexpresiones. */
+    private boolean esOperadorExpresion(String op) {
+        return op.equals("+") || op.equals("-") || op.equals("*")
+                || op.equals("/") || op.equals("<") || op.equals(">")
+                || op.equals("<=") || op.equals(">=") || op.equals("==")
+                || op.equals("!=");
+    }
+
+    /** Indica si el operador permite intercambiar sus operandos. */
+    private boolean esConmutativo(String op) {
+        return op.equals("+") || op.equals("*")
+                || op.equals("==") || op.equals("!=");
+    }
+
+    /** Clave canónica de una expresión; ordena operandos si es conmutativa. */
+    private String claveCanonica(String op, String arg1, String arg2) {
+        if (esConmutativo(op) && arg1.compareTo(arg2) > 0) {
+            return op + "#" + arg2 + "#" + arg1;
+        }
+        return op + "#" + arg1 + "#" + arg2;
+    }
+
+    /** Quita las expresiones disponibles que usan la variable reasignada. */
+    private void invalidarClavesCon(
+            Map<String, ExpresionDisponible> disponibles, String nombre) {
+
+        disponibles.values().removeIf(expr -> expr.usa(nombre));
+    }
+
+    /** Renombra todas las apariciones de 'viejo' desde 'desde' en adelante. */
+    private void renombrar(List<GeneradorCodigoIntermedio.Cuadruplo> lista,
+            int desde, String viejo, String nuevo) {
+
+        for (int j = desde; j < lista.size(); j++) {
+            GeneradorCodigoIntermedio.Cuadruplo c = lista.get(j);
+
+            if (c.arg1.equals(viejo)) {
+                c.arg1 = nuevo;
+            }
+            if (c.arg2.equals(viejo)) {
+                c.arg2 = nuevo;
+            }
+            if (c.resultado.equals(viejo)) {
+                c.resultado = nuevo;
+            }
+        }
     }
 
     /**
@@ -317,8 +694,11 @@ public class OptimizadorCodigo {
             return false;
         }
 
+        String antes = textoCuadruplo(c);
         c.arg1 = destino;
         sustituidas.add(original);
+        registrar("Propagación de copias",
+                antes + "  ->  " + textoCuadruplo(c));
         return true;
     }
 
@@ -333,8 +713,11 @@ public class OptimizadorCodigo {
             return false;
         }
 
+        String antes = textoCuadruplo(c);
         c.arg2 = destino;
         sustituidas.add(original);
+        registrar("Propagación de copias",
+                antes + "  ->  " + textoCuadruplo(c));
         return true;
     }
 
@@ -377,8 +760,11 @@ public class OptimizadorCodigo {
                 continue;
             }
 
+            String antes = textoCuadruplo(c);
             lista.remove(i);
             cambio = true;
+            registrar("Propagación de copias",
+                    antes + "  ->  copia eliminada");
         }
 
         return cambio;
@@ -468,8 +854,10 @@ public class OptimizadorCodigo {
                 continue;
             }
 
+            String antes = textoCuadruplo(c);
             lista.remove(i);
             cambio = true;
+            registrar("Código muerto", antes + "  ->  eliminado");
         }
 
         if (renumerarEtiquetas(lista)) {
@@ -517,8 +905,11 @@ public class OptimizadorCodigo {
                         + ":";
 
                 if (!nueva.equals(c.op)) {
+                    String anterior = c.op;
                     c.op = nueva;
                     cambio = true;
+                    registrar("Código muerto",
+                            "etiqueta " + anterior + " -> " + nueva);
                 }
             }
 
@@ -526,8 +917,11 @@ public class OptimizadorCodigo {
                 String nueva = mapa.get(c.resultado);
 
                 if (nueva != null && !nueva.equals(c.resultado)) {
+                    String anterior = c.resultado;
                     c.resultado = nueva;
                     cambio = true;
+                    registrar("Código muerto",
+                            "salto a " + anterior + " -> " + nueva);
                 }
             }
         }
@@ -538,7 +932,7 @@ public class OptimizadorCodigo {
     /**
      * Optimización de mirilla: simplificaciones algebraicas y cargas
      * redundantes en ventanas de dos cuádruplos contiguos, y eliminación de
-     * saltos redundantes usando el mapa etiqueta → posición.
+     * saltos redundantes usando el mapa etiqueta -> posición.
      *
      * @param lista cuádruplos a transformar (se modifican en sitio)
      * @return true si se aplicó alguna transformación
@@ -610,9 +1004,12 @@ public class OptimizadorCodigo {
             return false;
         }
 
+        String antes = textoCuadruplo(c);
+
         c.op = "=";
         c.arg1 = valor;
         c.arg2 = "_";
+        registrar("Mirilla algebraica", antes + "  ->  " + textoCuadruplo(c));
         return true;
     }
 
@@ -640,7 +1037,11 @@ public class OptimizadorCodigo {
             return false;
         }
 
+        String antes = textoCuadruplo(siguiente);
         siguiente.arg1 = actual.arg1;
+        registrar("Mirilla (carga redundante)",
+                antes + "  ->  " + textoCuadruplo(siguiente)
+                        + "  [usando " + textoCuadruplo(actual) + "]");
         return true;
     }
 
@@ -682,14 +1083,20 @@ public class OptimizadorCodigo {
             if (c.op.equals("irA") && pos == i + 1) {
                 eliminar.add(i);
                 cambio = true;
+                registrar("Mirilla (salto)",
+                        textoCuadruplo(c) + "  ->  eliminado");
                 continue;
             }
 
             String destino = seguirSaltos(c.resultado, pos, lista, posiciones);
 
             if (!destino.equals(c.resultado)) {
+                String anterior = c.resultado;
                 c.resultado = destino;
                 cambio = true;
+                registrar("Mirilla (salto)",
+                        textoCuadruplo(c) + "  [destino " + anterior
+                                + " -> " + destino + "]");
             }
         }
 

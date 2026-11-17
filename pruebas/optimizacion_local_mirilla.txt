@@ -1,27 +1,3 @@
-/*
- * Prueba de optimización LOCAL y de MIRILLA.
- *
- * Cada bloque está pensado para disparar una transformación distinta.
- * Al analizarlo en la GUI (o con el optimizador) se debe ver:
- *
- *   1) Plegado de constantes       : 2 + 3*4 -> 14;  a + a*2 -> 30
- *   2) Propagación de constantes   : printInt(a) -> printInt 14
- *   3) Propagación de copias       : c = a; printInt(c) -> printInt a
- *   4) Copia de cadena             : mensaje = "hola" desaparece y
- *                                    ponerConsola(mensaje) -> ponerConsola("hola")
- *   5) Condición constante         : 10 > 3 -> 1 (el siFalso 1 se conserva)
- *   6) Identidades algebraicas     : x+0 -> y = x (se conserva por el
- *                                    ciclo posterior); x*1 y x-0 ->
- *                                    sus usos pasan a x y las copias
- *                                    desaparecen; 0*x -> k = 0 (y desaparece)
- *   7) Código muerto               : muerto = 7*6 desaparece
- *   8) Copia dentro de un ciclo    : x = y se conserva (se lee antes de
- *                                    redefinirse en la vuelta siguiente)
- *   9) leer/imprimir               : nunca se eliminan
- *
- * El programa es semánticamente válido y termina.
- */
-
 p#
 variables
 varent a;
