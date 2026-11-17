@@ -3,37 +3,8 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 
-/**
- * Generación de código intermedio del lenguaje.
- *
- * Recorre el árbol sintáctico (AST) ya validado por el análisis semántico
- * y lo traduce a CUÁDRUPLOS, la representación clásica de código intermedio
- * en los compiladores. Cada cuádruplo es una tupla de cuatro elementos:
- *
- *     ( operador , operando 1 , operando 2 , resultado )
- *
- * Los operandos sin uso se escriben como "_" y los resultados parciales se
- * guardan en TEMPORALES (t1, t2, ...). El flujo de control se expresa con
- * saltos a ETIQUETAS (L1, L2, ...), que señalan el número de la instrucción
- * a la que se debe continuar.
- *
- * Traducción de cada instrucción:
- * - Asignación aritmética: los operandos se evalúan con una pila
- * (shunting-yard, respetando la prioridad * y / sobre + y -) y cada
- * reducción produce un cuádruplo con un temporal nuevo.
- * - Escritura (ponerConsola, printInt, printBool): ("imprimir", arg, _, _).
- * - Lectura (leerent, leercad, leerbol): ("leer", _, _, variable).
- * - Decisión SI: evaluación de la condición, salto si falsa y etiqueta
- * de fin del cuerpo.
- * - Ciclo MIENTRAS: etiqueta inicial, condición, salto de salida,
- * cuerpo y salto incondicional de retorno a la condición.
- */
 public class GeneradorCodigoIntermedio {
 
-    /**
-     * Cuádruplo del código intermedio: operador y hasta tres operandos
-     * (operando 1, operando 2 y resultado). Los no usados valen "_".
-     */
     private static class Cuadruplo {
 
         String op;
@@ -416,10 +387,7 @@ public class GeneradorCodigoIntermedio {
         return operandos.isEmpty() ? null : operandos.pop();
     }
 
-    /**
-     * Un paso de reducción: desapila dos operandos y un operador, emite el
-     * cuádruplo con un temporal nuevo y vuelve a apilar el resultado.
-     */
+    
     private void reducir(Deque<String> operadores, Deque<String> operandos) {
         String op = operadores.pop();
         String der = operandos.isEmpty() ? null : operandos.pop();
@@ -439,9 +407,6 @@ public class GeneradorCodigoIntermedio {
         return (op.equals("*") || op.equals("/")) ? 2 : 1;
     }
 
-    // =====================================================================
-    // Temporales y etiquetas
-    // =====================================================================
 
     /** Crea y devuelve un temporal nuevo (t1, t2, ...). */
     private String nuevoTemporal() {
