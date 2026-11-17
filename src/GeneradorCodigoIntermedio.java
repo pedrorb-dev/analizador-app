@@ -5,7 +5,7 @@ import java.util.List;
 
 public class GeneradorCodigoIntermedio {
 
-    private static class Cuadruplo {
+    static class Cuadruplo {
 
         String op;
         String arg1;
@@ -86,15 +86,32 @@ public class GeneradorCodigoIntermedio {
         return textoCuadruplos();
     }
 
+    /** Devuelve la lista de cuádruplos generada, en orden de ejecución. */
+    public List<Cuadruplo> obtenerListaCuadruplos() {
+        return cuadruplos;
+    }
+
     // =====================================================================
     // Texto de salida
     // =====================================================================
 
     /** Reconstruye el código en notación legible de tres direcciones. */
     private String textoLegible() {
+        return formatearLegible(cuadruplos);
+    }
+
+    /**
+     * Devuelve la notación legible de tres direcciones de una lista dada de
+     * cuádruplos. Se reutiliza para presentar con el mismo formato el código
+     * original y el optimizado.
+     *
+     * @param lista cuádruplos a representar
+     * @return código legible en notación de tres direcciones
+     */
+    public String formatearLegible(List<Cuadruplo> lista) {
         StringBuilder sb = new StringBuilder();
 
-        for (Cuadruplo c : cuadruplos) {
+        for (Cuadruplo c : lista) {
             if (c.op.startsWith("L") && c.op.endsWith(":")) {
                 sb.append(c.op).append("\n");
             } else if (c.op.equals("=")) {

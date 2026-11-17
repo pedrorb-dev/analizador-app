@@ -292,6 +292,7 @@ public class FramePrincipal extends JFrame {
             String arbol = "";
             String anexoSemantico = "";
             String codigoIntermedio = "";
+            String codigoOptimizado = "";
 
             try {
 
@@ -403,6 +404,35 @@ public class FramePrincipal extends JFrame {
                     } else {
                         resultadoSem.append(codigoIntermedio);
                     }
+
+                    // Optimización sobre una copia: el .ci original no se toca.
+                    OptimizadorCodigo optimizador = new OptimizadorCodigo();
+                    java.util.List<GeneradorCodigoIntermedio.Cuadruplo>
+                            cuadruplosOptimizados =
+                                    optimizador.optimizar(
+                                            generador.obtenerListaCuadruplos());
+
+                    if (cuadruplosOptimizados.isEmpty()) {
+                        codigoOptimizado = "";
+                    } else {
+                        codigoOptimizado =
+                                generador.formatearLegible(cuadruplosOptimizados)
+                                + "\n"
+                                + optimizador.formatear(cuadruplosOptimizados);
+                    }
+
+                    resultadoSem.append(
+                            "\n========== OPTIMIZACIÓN "
+                                    + "(ANTES/DESPUÉS) ==========\n"
+                    );
+
+                    resultadoSem.append("--- ANTES ---\n");
+                    resultadoSem.append(codigoIntermedio);
+
+                    resultadoSem.append("\n--- DESPUÉS ---\n");
+                    resultadoSem.append(codigoOptimizado.isEmpty()
+                            ? "(no quedaron instrucciones)\n"
+                            : codigoOptimizado);
                 } else {
                     for (String e : erroresSemanticos) {
                         resultadoSem.append(e).append("\n");
@@ -437,6 +467,7 @@ public class FramePrincipal extends JFrame {
             archivoTab(tablaSimbolos, rutaBase, nombre, anexoSemantico);
             archivoArbol(arbol, rutaBase, nombre);
             archivoCi(codigoIntermedio, rutaBase, nombre);
+            archivoOpt(codigoOptimizado, rutaBase, nombre);
 
             String mensajeArchivos =
                     "Archivos generados correctamente:\n"
@@ -447,6 +478,10 @@ public class FramePrincipal extends JFrame {
 
             if (!codigoIntermedio.isEmpty()) {
                 mensajeArchivos += "\n" + nombre + ".ci";
+            }
+
+            if (!codigoOptimizado.isEmpty()) {
+                mensajeArchivos += "\n" + nombre + ".opt";
             }
 
             JOptionPane.showMessageDialog(null, mensajeArchivos);
@@ -642,6 +677,23 @@ public class FramePrincipal extends JFrame {
 
         } catch (Exception e) {
             JOptionPane.showMessageDialog(null, "Error al guardar .ci");
+        }
+    }
+
+    private void archivoOpt(String contenido, String ruta, String nombre) {
+
+        try (PrintWriter escribir = new PrintWriter(
+                new FileWriter(ruta + File.separator + nombre + ".opt"))) {
+
+            escribir.println("==============================================");
+            escribir.println("   CÓDIGO INTERMEDIO (TABLA DE CUÁDRUPLOS)");
+            escribir.println("==============================================");
+            escribir.println("Archivo analizado: " + nombre);
+            escribir.println("----------------------------------------------");
+            escribir.print(contenido);
+
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(null, "Error al guardar .opt");
         }
     }
 

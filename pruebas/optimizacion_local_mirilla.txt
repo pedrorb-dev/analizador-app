@@ -1,0 +1,106 @@
+/*
+ * Prueba de optimización LOCAL y de MIRILLA.
+ *
+ * Cada bloque está pensado para disparar una transformación distinta.
+ * Al analizarlo en la GUI (o con el optimizador) se debe ver:
+ *
+ *   1) Plegado de constantes       : 2 + 3*4 -> 14;  a + a*2 -> 30
+ *   2) Propagación de constantes   : printInt(a) -> printInt 14
+ *   3) Propagación de copias       : c = a; printInt(c) -> printInt a
+ *   4) Copia de cadena             : mensaje = "hola" desaparece y
+ *                                    ponerConsola(mensaje) -> ponerConsola("hola")
+ *   5) Condición constante         : 10 > 3 -> 1 (el siFalso 1 se conserva)
+ *   6) Identidades algebraicas     : x+0 -> y = x (se conserva por el
+ *                                    ciclo posterior); x*1 y x-0 ->
+ *                                    sus usos pasan a x y las copias
+ *                                    desaparecen; 0*x -> k = 0 (y desaparece)
+ *   7) Código muerto               : muerto = 7*6 desaparece
+ *   8) Copia dentro de un ciclo    : x = y se conserva (se lee antes de
+ *                                    redefinirse en la vuelta siguiente)
+ *   9) leer/imprimir               : nunca se eliminan
+ *
+ * El programa es semánticamente válido y termina.
+ */
+
+p#
+variables
+varent a;
+varent b;
+varent c;
+varent x;
+varent y;
+varent z;
+varent w;
+varent k;
+varent i;
+varent muerto;
+varcad mensaje;
+varbool bandera;
+codigo
+
+    // 1) Plegado de constantes y 2) propagación de constantes.
+    a = 2 + 3 * 4;
+    b = a + a * 2;
+    printInt(a);
+    printInt(b);
+
+    // 3) Propagación de copias: c = a se sustituye por a y desaparece.
+    c = a;
+    printInt(c);
+
+    // 4) La asignación de cadena es una copia: se propaga y se elimina.
+    mensaje = "hola";
+    ponerConsola(mensaje);
+
+    // 5) Condición constante: se pliega a 1; la rama constante queda
+    //    fuera del alcance de esta fase.
+    si (10 > 3) entonces
+        printInt(1);
+    fin
+
+    // 6) Identidades algebraicas. La etiqueta del SI anterior limpia los
+    //    valores conocidos, así que aquí x ya no es una constante para el
+    //    optimizador y las simplificaciones son visibles.
+    x = 5;
+    si (x > 0) entonces
+        printInt(x);
+    fin
+
+    // y = x + 0 se simplifica a y = x y se conserva: el ciclo de más abajo
+    // vuelve a leer y (en x = y), y el optimizador es conservador en ciclos.
+    y = x + 0;
+    printInt(y);
+
+    // z = x * 1 y w = x - 0 también se simplifican a copias; sus usos se
+    // sustituyen por x y las copias quedan muertas.
+    z = x * 1;
+    printInt(z);
+
+    w = x - 0;
+    printInt(w);
+
+    // 0 * x se pliega a 0 y se propaga al printInt(k).
+    k = 0 * x;
+    printInt(k);
+
+    // 7) Asignación muerta: nunca se lee después.
+    muerto = 7 * 6;
+
+    // 8) En un ciclo, la copia x = y se conserva porque la primera
+    //    instrucción del cuerpo lee x en la vuelta siguiente. La segunda
+    //    lectura sí puede usar y.
+    i = 0;
+    x = 1;
+    y = 2;
+    while (i < 2)
+        printInt(x);
+        x = y;
+        printInt(x);
+        i = i + 1;
+    fin
+
+    // 9) Lectura y escritura: el optimizador nunca las elimina.
+    leerbol(bandera);
+    printBool(bandera);
+
+fin
