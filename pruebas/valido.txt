@@ -3,6 +3,7 @@ variables
 varent a;
 varent b;
 varent c;
+varent d;
 varcad mensaje;
 varbool bandera;
 codigo
@@ -16,6 +17,9 @@ printInt(a);
 printBool(bandera);
 ponerConsola(mensaje);
 printInt(4+9*5);
+
+d = 9 * (a+c) - 5 / (c+a) + (a+c);
+printInt(d);
 si (9 > 4) entonces
     printInt(2);
 fin

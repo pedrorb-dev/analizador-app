@@ -1,6 +1,8 @@
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -297,6 +299,317 @@ public class OptimizadorCodigo {
         return nombre != null && nombre.length() > 1
                 && nombre.charAt(0) == 't'
                 && Character.isDigit(nombre.charAt(1));
+    }
+
+    /** Dato simbólico de un nombre dentro de la cadena de una variable. */
+    private static class DatoCadena {
+
+        final String op;
+        final String arg1;
+        final String arg2;
+        final String expresion;
+        final Integer valor;
+
+        DatoCadena(String op, String arg1, String arg2,
+                String expresion, Integer valor) {
+            this.op = op;
+            this.arg1 = arg1;
+            this.arg2 = arg2;
+            this.expresion = expresion;
+            this.valor = valor;
+        }
+    }
+
+    /** Un renglón del resumen legible: título y, opcionalmente, detalle. */
+    private static class RenglonResumen {
+
+        final String titulo;
+        final String detalle;
+
+        RenglonResumen(String titulo, String detalle) {
+            this.titulo = titulo;
+            this.detalle = detalle;
+        }
+    }
+
+    /**
+     * Resume cómo se reduce una variable partiendo de su línea fuente y de
+     * los valores que el propio optimizador calculó para su cadena. El
+     * resultado es corto y no menciona cuádruplos ni iteraciones.
+     */
+    public String obtenerResumenDe(String variable, String lineaFuente) {
+        if (variable == null || variable.isEmpty()) {
+            return "";
+        }
+
+        Map<String, DatoCadena> datos = construirDatosCadena(variable);
+
+        if (!datos.containsKey(variable)) {
+            return "";
+        }
+
+        Set<String> cadena = new LinkedHashSet<>();
+        recolectarCadena(variable, datos, cadena);
+
+        String cabecera = lineaFuente == null ? "" : lineaFuente.trim();
+        StringBuilder sb = new StringBuilder();
+        sb.append(cabecera.isEmpty() ? variable + " = ..." : cabecera)
+                .append('\n');
+
+        List<RenglonResumen> renglones = new ArrayList<>();
+
+        List<String> constantes = new ArrayList<>();
+
+        for (String nombre : cadena) {
+            DatoCadena d = datos.get(nombre);
+
+            if (!esTemporal(nombre) && !nombre.equals(variable)
+                    && d != null && d.valor != null) {
+                constantes.add(nombre + " = " + d.valor);
+            }
+        }
+
+        if (!constantes.isEmpty()) {
+            renglones.add(new RenglonResumen(
+                    "Valores conocidos: " + String.join(", ", constantes),
+                    null));
+        }
+
+        Set<String> repetidas = new LinkedHashSet<>();
+        Set<String> sustituirCse = new HashSet<>();
+
+        for (Map.Entry<String, String> e : renombres.entrySet()) {
+            String viejo = e.getKey();
+            String nuevo = e.getValue();
+
+            if (!cadena.contains(viejo) || !cadena.contains(nuevo)) {
+                continue;
+            }
+
+            DatoCadena dv = datos.get(viejo);
+            DatoCadena dn = datos.get(nuevo);
+
+            sustituirCse.add(viejo);
+            sustituirCse.add(nuevo);
+
+            if (dv != null) {
+                repetidas.add(dv.expresion);
+            }
+            if (dn != null) {
+                repetidas.add(dn.expresion);
+            }
+        }
+
+        Set<String> visitados = new HashSet<>();
+        String expresionCse = renderizar(variable, datos, sustituirCse,
+                visitados);
+
+        if (!repetidas.isEmpty()) {
+            String titulo = "Subexpresión repetida: "
+                    + String.join(" = ", repetidas)
+                    + "  ->  se calcula una sola vez";
+            renglones.add(new RenglonResumen(titulo,
+                    variable + " = " + expresionCse));
+        } else {
+            renglones.add(new RenglonResumen(null,
+                    variable + " = " + expresionCse));
+        }
+
+        Set<String> sustituirPlegado = new HashSet<>(sustituirCse);
+        List<String> plegados = new ArrayList<>();
+
+        for (String nombre : visitados) {
+            DatoCadena d = datos.get(nombre);
+
+            if (d == null || d.valor == null) {
+                continue;
+            }
+
+            if (!d.op.equals("*") && !d.op.equals("/")) {
+                continue;
+            }
+
+            String izq = renderizar(d.arg1, datos, sustituirCse, null);
+            String der = renderizar(d.arg2, datos, sustituirCse, null);
+            plegados.add(izq + " " + d.op + " " + der + " = " + d.valor);
+            sustituirPlegado.add(nombre);
+        }
+
+        String expresionPlegada = renderizar(variable, datos,
+                sustituirPlegado, null);
+
+        if (!expresionPlegada.equals(expresionCse)) {
+            String titulo = plegados.isEmpty() ? null
+                    : "Plegado: " + String.join(", ", plegados);
+            renglones.add(new RenglonResumen(titulo,
+                    variable + " = " + expresionPlegada));
+        }
+
+        DatoCadena datoFinal = datos.get(variable);
+
+        if (datoFinal.valor != null) {
+            renglones.add(new RenglonResumen("Resultado",
+                    variable + " = " + datoFinal.valor));
+        }
+
+        int numero = 1;
+
+        for (RenglonResumen r : renglones) {
+            sb.append('\n').append(numero++).append(") ");
+
+            if (r.titulo != null) {
+                sb.append(r.titulo);
+            }
+            if (r.detalle != null) {
+                if (r.titulo != null) {
+                    sb.append('\n').append("   ");
+                }
+                sb.append(r.detalle);
+            }
+            sb.append('\n');
+        }
+
+        return sb.toString();
+    }
+
+    /**
+     * Construye la información simbólica de los cuádruplos originales que
+     * preceden a la definición de la variable.
+     */
+    private Map<String, DatoCadena> construirDatosCadena(String variable) {
+        Map<String, DatoCadena> datos = new LinkedHashMap<>();
+        int limite = -1;
+
+        for (int i = 0; i < original.size(); i++) {
+            GeneradorCodigoIntermedio.Cuadruplo c = original.get(i);
+
+            if (c.resultado.equals(variable)) {
+                limite = i;
+                break;
+            }
+        }
+
+        if (limite < 0) {
+            return datos;
+        }
+
+        for (int i = 0; i <= limite; i++) {
+            GeneradorCodigoIntermedio.Cuadruplo c = original.get(i);
+
+            if (esEtiqueta(c.op) || c.op.equals("imprimir")
+                    || c.op.equals("leer") || c.op.equals("irA")
+                    || c.op.equals("siFalso")) {
+                continue;
+            }
+
+            String expresion;
+            Integer valor = null;
+
+            if (c.op.equals("=")) {
+                expresion = c.arg1;
+                valor = valorDe(c.arg1, datos);
+
+            } else if (esOperadorPlegable(c.op)) {
+                expresion = c.arg1 + " " + c.op + " " + c.arg2;
+                Integer izq = valorDe(c.arg1, datos);
+                Integer der = valorDe(c.arg2, datos);
+
+                if (izq != null && der != null) {
+                    String resultado = plegarOperacion(c.op, izq, der);
+
+                    if (resultado != null) {
+                        valor = Integer.valueOf(resultado);
+                    }
+                }
+            } else {
+                continue;
+            }
+
+            datos.put(c.resultado,
+                    new DatoCadena(c.op, c.arg1, c.arg2, expresion, valor));
+        }
+
+        return datos;
+    }
+
+    /** Valor entero de un literal o de un nombre ya calculado. */
+    private Integer valorDe(String nombre, Map<String, DatoCadena> datos) {
+        if (esLiteralEntero(nombre)) {
+            return Integer.valueOf(nombre);
+        }
+
+        DatoCadena d = datos.get(nombre);
+        return d == null ? null : d.valor;
+    }
+
+    /** Añade a {@code cadena} los nombres que alimentan a otro nombre. */
+    private void recolectarCadena(String nombre,
+            Map<String, DatoCadena> datos, Set<String> cadena) {
+
+        if (nombre == null || !datos.containsKey(nombre)
+                || !cadena.add(nombre)) {
+            return;
+        }
+
+        DatoCadena d = datos.get(nombre);
+        recolectarCadena(d.arg1, datos, cadena);
+        recolectarCadena(d.arg2, datos, cadena);
+    }
+
+    /** Renderiza la cadena como expresión infija, sustituyendo nombres. */
+    private String renderizar(String nombre, Map<String, DatoCadena> datos,
+            Set<String> sustituir, Set<String> visitados) {
+        return renderizar(nombre, datos, sustituir, visitados, 0);
+    }
+
+    /** Implementación recursiva de {@link #renderizar}. */
+    private String renderizar(String nombre, Map<String, DatoCadena> datos,
+            Set<String> sustituir, Set<String> visitados,
+            int prioridadPadre) {
+
+        if (visitados != null) {
+            visitados.add(nombre);
+        }
+
+        DatoCadena d = datos.get(nombre);
+
+        if (d == null) {
+            return nombre;
+        }
+
+        if (sustituir.contains(nombre) && d.valor != null) {
+            return String.valueOf(d.valor);
+        }
+
+        if (d.op.equals("=")) {
+            return renderizar(d.arg1, datos, sustituir, visitados,
+                    prioridadPadre);
+        }
+
+        if (esOperadorPlegable(d.op)) {
+            int prioridad = prioridadOperador(d.op);
+            String izq = renderizar(d.arg1, datos, sustituir, visitados,
+                    prioridad);
+            String der = renderizar(d.arg2, datos, sustituir, visitados,
+                    prioridad + 1);
+            String texto = izq + " " + d.op + " " + der;
+            return prioridad < prioridadPadre ? "(" + texto + ")" : texto;
+        }
+
+        return d.expresion;
+    }
+
+    /** Prioridad de los operadores para escribir menos paréntesis. */
+    private int prioridadOperador(String op) {
+        if (op.equals("+") || op.equals("-") || op.equals("==")
+                || op.equals("!=")) {
+            return 1;
+        }
+        if (op.equals("<") || op.equals(">") || op.equals("<=")
+                || op.equals(">=")) {
+            return 2;
+        }
+        return 3;
     }
 
     /** Incluye alias introducidos por CSE para no perder pasos de la traza. */

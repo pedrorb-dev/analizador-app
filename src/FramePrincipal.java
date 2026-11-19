@@ -113,6 +113,8 @@ public class FramePrincipal extends JFrame {
                     Files.readAllBytes(archivo.toPath())
             );
 
+            String lineaC = extraerLineaAsignacion(contenido, "c");
+
             archivoDep(contenido, rutaBase, nombre);
 
             Lexer lexer = new Lexer(new StringReader(contenido));
@@ -456,17 +458,17 @@ public class FramePrincipal extends JFrame {
 
                     resultadoSem.append("\n--- PASOS ---\n");
 
-                    if (!cadenaC.isEmpty()) {
-                        resultadoSem.append("Cadena original de c:\n")
-                                .append(cadenaC)
-                                .append("\nCambios que afectan a c:\n")
-                                .append(cambiosC.isEmpty()
-                                        ? "(ninguno)\n" : cambiosC)
-                                .append("\n");
+                    if (tablaSem.containsKey("c")) {
+                        String resumenC =
+                                optimizador.obtenerResumenDe("c", lineaC);
+                        resultadoSem.append(resumenC.isEmpty()
+                                ? "(sin cambios relevantes en c)\n"
+                                : resumenC);
+                    } else {
+                        resultadoSem.append(
+                                "(la variable c no existe en este programa)\n"
+                        );
                     }
-
-                    resultadoSem.append("Traza completa:\n")
-                            .append(trazaOptimizacion);
 
                     resultadoSem.append("\n--- DESPUÉS ---\n");
                     resultadoSem.append(codigoOptimizado.isEmpty()
@@ -702,6 +704,27 @@ public class FramePrincipal extends JFrame {
         JOptionPane.showMessageDialog(null, "Error al guardar .arb");
     }
 }
+
+    /**
+     * Devuelve la línea fuente donde se asigna una variable, para usarla
+     * como encabezado del resumen legible.
+     */
+    private String extraerLineaAsignacion(String contenido, String variable) {
+        if (contenido == null || variable == null) {
+            return "";
+        }
+
+        for (String linea : contenido.split("\\R")) {
+            String recortada = linea.trim();
+
+            if (recortada.startsWith(variable + "=")
+                    || recortada.startsWith(variable + " =")) {
+                return recortada;
+            }
+        }
+
+        return "";
+    }
 
     private void archivoCi(String contenido, String ruta, String nombre) {
 
