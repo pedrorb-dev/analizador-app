@@ -1,0 +1,64 @@
+==============================================
+        ÁRBOL DE ANÁLISIS SINTÁCTICO
+==============================================
+Archivo analizado: valido
+----------------------------------------------
+PROGRAMA
+   Inicio: p#
+   SECCION VARIABLES
+      Declaración: varent
+         Identificador: a
+      Declaración: varent
+         Identificador: b
+      Declaración: varent
+         Identificador: c
+      Declaración: varcad
+         Identificador: mensaje
+      Declaración: varbool
+         Identificador: bandera
+   SECCION CODIGO
+      Asignación
+         Variable: a
+         Expresión
+            Valor: 20
+      Asignación
+         Variable: b
+         Expresión
+            Valor: a
+            Operador: *
+            Valor: 4
+            Operador: +
+            Valor: 2
+      Asignación
+         Variable: c
+         Expresión
+            Valor: 4
+            Operador: *
+            Expresión
+               Valor: a
+               Operador: -
+               Valor: b
+            Operador: -
+            Valor: 5
+            Operador: /
+            Expresión
+               Valor: b
+               Operador: -
+               Valor: a
+            Operador: +
+            Expresión
+               Valor: a
+               Operador: -
+               Valor: b
+      Imprimir entero: printInt
+         Expresión
+            Valor: c
+      Asignación
+         Variable: mensaje
+         Expresión
+            Valor: "hola"
+      Imprimir en consola
+         Expresión
+            Valor: mensaje
+   Fin del programa
+

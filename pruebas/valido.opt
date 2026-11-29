@@ -1,0 +1,224 @@
+==============================================
+   CÓDIGO INTERMEDIO OPTIMIZADO
+==============================================
+Archivo analizado: valido
+----------------------------------------------
+ORIGINAL
+No   | Operador   | Operando 1 | Operando 2 | Resultado
+-----+------------+------------+------------+-----------
+1    | =          | 20         | _          | a
+2    | *          | a          | 4          | t1
+3    | +          | t1         | 2          | t2
+4    | =          | t2         | _          | b
+5    | -          | a          | b          | t3
+6    | *          | 4          | t3         | t4
+7    | -          | b          | a          | t5
+8    | /          | 5          | t5         | t6
+9    | -          | t4         | t6         | t7
+10   | -          | a          | b          | t8
+11   | +          | t7         | t8         | t9
+12   | =          | t9         | _          | c
+13   | imprimir   | c          | _          | _
+14   | =          | "hola"     | _          | mensaje
+15   | imprimir   | mensaje    | _          | _
+
+Eliminación de subexpresiones comunes (CSE)
+No   | Operador   | Operando 1 | Operando 2 | Resultado
+-----+------------+------------+------------+-----------
+1    | =          | 20         | _          | a
+2    | *          | a          | 4          | t1
+3    | +          | t1         | 2          | t2
+4    | =          | t2         | _          | b
+5    | -          | a          | b          | t3
+6    | *          | 4          | t3         | t4
+7    | -          | b          | a          | t5
+8    | /          | 5          | t5         | t6
+9    | -          | t4         | t6         | t7
+10   | +          | t7         | t3         | t9
+11   | =          | t9         | _          | c
+12   | imprimir   | c          | _          | _
+13   | =          | "hola"     | _          | mensaje
+14   | imprimir   | mensaje    | _          | _
+
+Propagación de copias
+No   | Operador   | Operando 1 | Operando 2 | Resultado
+-----+------------+------------+------------+-----------
+1    | =          | 20         | _          | a
+2    | *          | a          | 4          | t1
+3    | +          | t1         | 2          | t2
+4    | -          | a          | t2         | t3
+5    | *          | 4          | t3         | t4
+6    | -          | t2         | a          | t5
+7    | /          | 5          | t5         | t6
+8    | -          | t4         | t6         | t7
+9    | +          | t7         | t3         | t9
+10   | imprimir   | t9         | _          | _
+11   | imprimir   | "hola"     | _          | _
+
+Propagación de constantes
+No   | Operador   | Operando 1 | Operando 2 | Resultado
+-----+------------+------------+------------+-----------
+1    | =          | 20         | _          | a
+2    | *          | 20         | 4          | t1
+3    | +          | t1         | 2          | t2
+4    | -          | 20         | t2         | t3
+5    | *          | 4          | t3         | t4
+6    | -          | t2         | 20         | t5
+7    | /          | 5          | t5         | t6
+8    | -          | t4         | t6         | t7
+9    | +          | t7         | t3         | t9
+10   | imprimir   | t9         | _          | _
+11   | imprimir   | "hola"     | _          | _
+
+Plegado de constantes
+No   | Operador   | Operando 1 | Operando 2 | Resultado
+-----+------------+------------+------------+-----------
+1    | =          | 20         | _          | a
+2    | =          | 80         | _          | t1
+3    | +          | t1         | 2          | t2
+4    | -          | 20         | t2         | t3
+5    | *          | 4          | t3         | t4
+6    | -          | t2         | 20         | t5
+7    | /          | 5          | t5         | t6
+8    | -          | t4         | t6         | t7
+9    | +          | t7         | t3         | t9
+10   | imprimir   | t9         | _          | _
+11   | imprimir   | "hola"     | _          | _
+
+Propagación de constantes
+No   | Operador   | Operando 1 | Operando 2 | Resultado
+-----+------------+------------+------------+-----------
+1    | =          | 20         | _          | a
+2    | =          | 80         | _          | t1
+3    | +          | 80         | 2          | t2
+4    | -          | 20         | t2         | t3
+5    | *          | 4          | t3         | t4
+6    | -          | t2         | 20         | t5
+7    | /          | 5          | t5         | t6
+8    | -          | t4         | t6         | t7
+9    | +          | t7         | t3         | t9
+10   | imprimir   | t9         | _          | _
+11   | imprimir   | "hola"     | _          | _
+
+Plegado de constantes
+No   | Operador   | Operando 1 | Operando 2 | Resultado
+-----+------------+------------+------------+-----------
+1    | =          | 20         | _          | a
+2    | =          | 80         | _          | t1
+3    | =          | 82         | _          | t2
+4    | -          | 20         | t2         | t3
+5    | *          | 4          | t3         | t4
+6    | -          | t2         | 20         | t5
+7    | /          | 5          | t5         | t6
+8    | -          | t4         | t6         | t7
+9    | +          | t7         | t3         | t9
+10   | imprimir   | t9         | _          | _
+11   | imprimir   | "hola"     | _          | _
+
+Propagación de constantes
+No   | Operador   | Operando 1 | Operando 2 | Resultado
+-----+------------+------------+------------+-----------
+1    | =          | 20         | _          | a
+2    | =          | 80         | _          | t1
+3    | =          | 82         | _          | t2
+4    | -          | 20         | 82         | t3
+5    | *          | 4          | t3         | t4
+6    | -          | 82         | 20         | t5
+7    | /          | 5          | t5         | t6
+8    | -          | t4         | t6         | t7
+9    | +          | t7         | t3         | t9
+10   | imprimir   | t9         | _          | _
+11   | imprimir   | "hola"     | _          | _
+
+Plegado de constantes
+No   | Operador   | Operando 1 | Operando 2 | Resultado
+-----+------------+------------+------------+-----------
+1    | =          | 20         | _          | a
+2    | =          | 80         | _          | t1
+3    | =          | 82         | _          | t2
+4    | =          | -62        | _          | t3
+5    | *          | 4          | t3         | t4
+6    | =          | 62         | _          | t5
+7    | /          | 5          | t5         | t6
+8    | -          | t4         | t6         | t7
+9    | +          | t7         | t3         | t9
+10   | imprimir   | t9         | _          | _
+11   | imprimir   | "hola"     | _          | _
+
+Propagación de constantes
+No   | Operador   | Operando 1 | Operando 2 | Resultado
+-----+------------+------------+------------+-----------
+1    | =          | 20         | _          | a
+2    | =          | 80         | _          | t1
+3    | =          | 82         | _          | t2
+4    | =          | -62        | _          | t3
+5    | *          | 4          | t3         | t4
+6    | =          | 62         | _          | t5
+7    | /          | 5          | 62         | t6
+8    | -          | t4         | t6         | t7
+9    | +          | t7         | t3         | t9
+10   | imprimir   | t9         | _          | _
+11   | imprimir   | "hola"     | _          | _
+
+Plegado de constantes
+No   | Operador   | Operando 1 | Operando 2 | Resultado
+-----+------------+------------+------------+-----------
+1    | =          | 20         | _          | a
+2    | =          | 80         | _          | t1
+3    | =          | 82         | _          | t2
+4    | =          | -62        | _          | t3
+5    | *          | 4          | t3         | t4
+6    | =          | 62         | _          | t5
+7    | =          | 0          | _          | t6
+8    | -          | t4         | t6         | t7
+9    | +          | t7         | t3         | t9
+10   | imprimir   | t9         | _          | _
+11   | imprimir   | "hola"     | _          | _
+
+Propagación de constantes
+No   | Operador   | Operando 1 | Operando 2 | Resultado
+-----+------------+------------+------------+-----------
+1    | =          | 20         | _          | a
+2    | =          | 80         | _          | t1
+3    | =          | 82         | _          | t2
+4    | =          | -62        | _          | t3
+5    | *          | 4          | t3         | t4
+6    | =          | 62         | _          | t5
+7    | =          | 0          | _          | t6
+8    | -          | t4         | 0          | t7
+9    | +          | t7         | t3         | t9
+10   | imprimir   | t9         | _          | _
+11   | imprimir   | "hola"     | _          | _
+
+Optimización de mirilla
+No   | Operador   | Operando 1 | Operando 2 | Resultado
+-----+------------+------------+------------+-----------
+1    | =          | 20         | _          | a
+2    | =          | 80         | _          | t1
+3    | =          | 82         | _          | t2
+4    | =          | -62        | _          | t3
+5    | *          | 4          | t3         | t4
+6    | =          | 62         | _          | t5
+7    | =          | 0          | _          | t6
+8    | =          | t4         | _          | t7
+9    | +          | t7         | t3         | t9
+10   | imprimir   | t9         | _          | _
+11   | imprimir   | "hola"     | _          | _
+
+Eliminación de código muerto
+No   | Operador   | Operando 1 | Operando 2 | Resultado
+-----+------------+------------+------------+-----------
+1    | =          | -62        | _          | t3
+2    | *          | 4          | t3         | t4
+3    | =          | t4         | _          | t7
+4    | +          | t7         | t3         | t9
+5    | imprimir   | t9         | _          | _
+6    | imprimir   | "hola"     | _          | _
+
+Propagación de copias
+No   | Operador   | Operando 1 | Operando 2 | Resultado
+-----+------------+------------+------------+-----------
+1    | *          | 4          | -62        | t4
+2    | +          | t4         | -62        | t9
+3    | imprimir   | t9         | _          | _
+4    | imprimir   | "hola"     | _          | _

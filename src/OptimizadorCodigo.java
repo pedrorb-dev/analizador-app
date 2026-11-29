@@ -1,8 +1,6 @@
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -19,31 +17,24 @@ public class OptimizadorCodigo {
     /** Límite de iteraciones de los pases locales hasta alcanzar punto fijo. */
     private static final int MAX_ITERACIONES = 10;
 
-    /** Copia del código original, usada para explicar la cadena de una variable. */
-    private List<GeneradorCodigoIntermedio.Cuadruplo> original = new ArrayList<>();
+    /** Instantánea del estado completo tras una pasada de reducción. */
+    static class PasoReduccion {
 
-    /** Renombramientos hechos por CSE, para seguir la traza de una variable. */
-    private final Map<String, String> renombres = new HashMap<>();
+        String nombre;
+        List<GeneradorCodigoIntermedio.Cuadruplo> estado;
 
-    /** Registro estructurado de las transformaciones aplicadas. */
-    private final List<PasoOptimizacion> traza = new ArrayList<>();
-
-    /** Un cambio concreto aplicado por un pase en una iteración. */
-    private static class PasoOptimizacion {
-
-        final int iteracion;
-        final String nombre;
-        final String detalle;
-
-        PasoOptimizacion(int iteracion, String nombre, String detalle) {
-            this.iteracion = iteracion;
+        PasoReduccion(String nombre,
+                List<GeneradorCodigoIntermedio.Cuadruplo> estado) {
             this.nombre = nombre;
-            this.detalle = detalle;
+            this.estado = estado;
         }
     }
 
-    /** Iteración actual del ciclo de punto fijo. */
-    private int iteracion = 0;
+    /** Copia del código original. */
+    private List<GeneradorCodigoIntermedio.Cuadruplo> original = new ArrayList<>();
+
+    /** Pasos de reducción en orden cronológico (solo los que produjeron cambios). */
+    private final List<PasoReduccion> pasos = new ArrayList<>();
 
     /** Expresión ya calculada: operandos y temporal que guarda su valor. */
     private static class ExpresionDisponible {
@@ -69,43 +60,41 @@ public class OptimizadorCodigo {
         List<GeneradorCodigoIntermedio.Cuadruplo> salida = new ArrayList<>();
 
         if (entrada == null) {
+            original = new ArrayList<>();
+            pasos.clear();
             return salida;
         }
 
         for (GeneradorCodigoIntermedio.Cuadruplo c : entrada) {
-            salida.add(new GeneradorCodigoIntermedio.Cuadruplo(
-                    c.op, c.arg1, c.arg2, c.resultado));
+            salida.add(copiarCuadruplo(c));
         }
 
         original = copiar(salida);
-        renombres.clear();
-        traza.clear();
-        iteracion = 0;
-        traza.add(new PasoOptimizacion(0, "Inicio",
-                salida.size() + " cuádruplos"));
+        pasos.clear();
 
         for (int i = 0; i < MAX_ITERACIONES; i++) {
-            iteracion = i + 1;
-
-            boolean cambio = plegarConstantes(salida);
-
-            if (propagarConstantes(salida)) {
-                cambio = true;
-            }
+            boolean cambio = false;
 
             if (eliminarSubexpresionesComunes(salida)) {
+                pasos.add(new PasoReduccion(
+                        "Eliminación de subexpresiones comunes (CSE)", copiar(salida)));
                 cambio = true;
             }
 
             if (propagarCopias(salida)) {
+                pasos.add(new PasoReduccion("Propagación de copias", copiar(salida)));
+                cambio = true;
+            }
+
+            cambio |= ejecutarSubbucleConstantes(salida);
+
+            if (optimizarMirilla(salida)) {
+                pasos.add(new PasoReduccion("Optimización de mirilla", copiar(salida)));
                 cambio = true;
             }
 
             if (eliminarCodigoMuerto(salida)) {
-                cambio = true;
-            }
-
-            if (optimizarMirilla(salida)) {
+                pasos.add(new PasoReduccion("Eliminación de código muerto", copiar(salida)));
                 cambio = true;
             }
 
@@ -114,9 +103,39 @@ public class OptimizadorCodigo {
             }
         }
 
-        traza.add(new PasoOptimizacion(0, "Fin",
-                salida.size() + " cuádruplos"));
         return salida;
+    }
+
+    /**
+     * Sub-bucle de constantes: propaga y pliega de forma alternada hasta que
+     * no haya más cambios, registrando una instantánea por cada pasada que
+     * produzca cambios para reducir rondas del punto fijo global.
+     */
+    private boolean ejecutarSubbucleConstantes(
+            List<GeneradorCodigoIntermedio.Cuadruplo> lista) {
+
+        boolean cambioTotal = false;
+        boolean cambio;
+
+        do {
+            cambio = false;
+
+            if (propagarConstantes(lista)) {
+                pasos.add(new PasoReduccion(
+                        "Propagación de constantes", copiar(lista)));
+                cambio = true;
+                cambioTotal = true;
+            }
+
+            if (plegarConstantes(lista)) {
+                pasos.add(new PasoReduccion(
+                        "Plegado de constantes", copiar(lista)));
+                cambio = true;
+                cambioTotal = true;
+            }
+        } while (cambio);
+
+        return cambioTotal;
     }
 
     /** Copia profunda de una lista de cuádruplos. */
@@ -126,530 +145,17 @@ public class OptimizadorCodigo {
         List<GeneradorCodigoIntermedio.Cuadruplo> copia = new ArrayList<>();
 
         for (GeneradorCodigoIntermedio.Cuadruplo c : lista) {
-            copia.add(new GeneradorCodigoIntermedio.Cuadruplo(
-                    c.op, c.arg1, c.arg2, c.resultado));
+            copia.add(copiarCuadruplo(c));
         }
 
         return copia;
     }
 
-    /** Añade un cambio a la traza, indicando la iteración que lo produjo. */
-    private void registrar(String paso, String detalle) {
-        traza.add(new PasoOptimizacion(iteracion, paso, detalle));
-    }
-
-    /** Representa un cuádruplo con la misma notación legible del .ci. */
-    private String textoCuadruplo(GeneradorCodigoIntermedio.Cuadruplo c) {
-        if (esEtiqueta(c.op)) {
-            return c.op;
-        }
-        if (c.op.equals("=")) {
-            return c.resultado + " = " + c.arg1;
-        }
-        if (c.op.equals("imprimir")) {
-            return "imprimir " + c.arg1;
-        }
-        if (c.op.equals("leer")) {
-            return "leer " + c.resultado;
-        }
-        if (c.op.equals("irA")) {
-            return "irA " + c.resultado;
-        }
-        if (c.op.equals("siFalso")) {
-            return "siFalso " + c.arg1 + " irA " + c.resultado;
-        }
-        return c.resultado + " = " + c.arg1 + " " + c.op + " " + c.arg2;
-    }
-
-    /** Devuelve toda la traza de optimización como texto. */
-    public String obtenerTraza() {
-        return formatearTraza(traza);
-    }
-
-    /** Devuelve los cuádruplos originales que intervienen en una variable. */
-    public String obtenerCadenaDe(String variable) {
-        Set<String> nombres = nombresRelacionados(variable, false);
-
-        if (nombres.isEmpty()) {
-            return "";
-        }
-
-        StringBuilder sb = new StringBuilder();
-        int limite = original.size() - 1;
-
-        for (int i = 0; i < original.size(); i++) {
-            GeneradorCodigoIntermedio.Cuadruplo c = original.get(i);
-
-            if (c.op.equals("imprimir") && c.arg1.equals(variable)) {
-                limite = i;
-                break;
-            }
-        }
-
-        for (int i = 0; i <= limite; i++) {
-            GeneradorCodigoIntermedio.Cuadruplo c = original.get(i);
-
-            if (nombres.contains(c.resultado)
-                    || (c.op.equals("imprimir") && nombres.contains(c.arg1))) {
-                sb.append("    ").append(textoCuadruplo(c)).append('\n');
-            }
-        }
-
-        return sb.toString();
-    }
-
-    /** Devuelve solo los cambios de la traza relacionados con una variable. */
-    public String obtenerTrazaDe(String variable) {
-        Set<String> nombres = expandirConRenombres(
-                nombresRelacionados(variable, true));
-        List<PasoOptimizacion> filtrados = new ArrayList<>();
-
-        for (PasoOptimizacion paso : traza) {
-            if (mencionaAlgunNombre(paso.detalle, nombres)) {
-                filtrados.add(paso);
-            }
-        }
-
-        return formatearTraza(filtrados);
-    }
-
-    /** Presenta la traza agrupada por iteraciones y numerada. */
-    private String formatearTraza(List<PasoOptimizacion> pasos) {
-        StringBuilder sb = new StringBuilder();
-        int iteracionActual = -1;
-        int numero = 0;
-
-        for (PasoOptimizacion paso : pasos) {
-            if (paso.iteracion == 0) {
-                if (sb.length() > 0) {
-                    sb.append('\n');
-                }
-                sb.append(paso.nombre).append(": ")
-                        .append(paso.detalle).append('\n');
-                continue;
-            }
-
-            if (paso.iteracion != iteracionActual) {
-                if (iteracionActual != -1) {
-                    sb.append('\n');
-                }
-                sb.append("Iteración ").append(paso.iteracion).append('\n');
-                iteracionActual = paso.iteracion;
-                numero = 0;
-            }
-
-            numero++;
-            sb.append("  ").append(numero).append(") ")
-                    .append(paso.nombre).append('\n')
-                    .append("     ").append(paso.detalle).append('\n');
-        }
-
-        return sb.toString();
-    }
-
-    /** Nombres definidos en el código original que alimentan la variable. */
-    private Set<String> nombresRelacionados(String variable,
-            boolean soloTemporales) {
-        Set<String> nombres = new HashSet<>();
-        Set<String> definidos = new HashSet<>();
-
-        if (variable == null || variable.isEmpty()) {
-            return nombres;
-        }
-
-        for (GeneradorCodigoIntermedio.Cuadruplo c : original) {
-            if (!c.resultado.equals("_")) {
-                definidos.add(c.resultado);
-            }
-        }
-
-        nombres.add(variable);
-        boolean cambio;
-
-        do {
-            cambio = false;
-
-            for (int i = original.size() - 1; i >= 0; i--) {
-                GeneradorCodigoIntermedio.Cuadruplo c = original.get(i);
-
-                if (!nombres.contains(c.resultado)) {
-                    continue;
-                }
-
-                if (definidos.contains(c.arg1)
-                        && (!soloTemporales || esTemporal(c.arg1)
-                                || c.arg1.equals(variable))
-                        && nombres.add(c.arg1)) {
-                    cambio = true;
-                }
-                if (definidos.contains(c.arg2)
-                        && (!soloTemporales || esTemporal(c.arg2)
-                                || c.arg2.equals(variable))
-                        && nombres.add(c.arg2)) {
-                    cambio = true;
-                }
-            }
-        } while (cambio);
-
-        return nombres;
-    }
-
-    /** Indica si el nombre es un temporal generado (t1, t2, ...). */
-    private boolean esTemporal(String nombre) {
-        return nombre != null && nombre.length() > 1
-                && nombre.charAt(0) == 't'
-                && Character.isDigit(nombre.charAt(1));
-    }
-
-    /** Dato simbólico de un nombre dentro de la cadena de una variable. */
-    private static class DatoCadena {
-
-        final String op;
-        final String arg1;
-        final String arg2;
-        final String expresion;
-        final Integer valor;
-
-        DatoCadena(String op, String arg1, String arg2,
-                String expresion, Integer valor) {
-            this.op = op;
-            this.arg1 = arg1;
-            this.arg2 = arg2;
-            this.expresion = expresion;
-            this.valor = valor;
-        }
-    }
-
-    /** Un renglón del resumen legible: título y, opcionalmente, detalle. */
-    private static class RenglonResumen {
-
-        final String titulo;
-        final String detalle;
-
-        RenglonResumen(String titulo, String detalle) {
-            this.titulo = titulo;
-            this.detalle = detalle;
-        }
-    }
-
-    /**
-     * Resume cómo se reduce una variable partiendo de su línea fuente y de
-     * los valores que el propio optimizador calculó para su cadena. El
-     * resultado es corto y no menciona cuádruplos ni iteraciones.
-     */
-    public String obtenerResumenDe(String variable, String lineaFuente) {
-        if (variable == null || variable.isEmpty()) {
-            return "";
-        }
-
-        Map<String, DatoCadena> datos = construirDatosCadena(variable);
-
-        if (!datos.containsKey(variable)) {
-            return "";
-        }
-
-        Set<String> cadena = new LinkedHashSet<>();
-        recolectarCadena(variable, datos, cadena);
-
-        String cabecera = lineaFuente == null ? "" : lineaFuente.trim();
-        StringBuilder sb = new StringBuilder();
-        sb.append(cabecera.isEmpty() ? variable + " = ..." : cabecera)
-                .append('\n');
-
-        List<RenglonResumen> renglones = new ArrayList<>();
-
-        List<String> constantes = new ArrayList<>();
-
-        for (String nombre : cadena) {
-            DatoCadena d = datos.get(nombre);
-
-            if (!esTemporal(nombre) && !nombre.equals(variable)
-                    && d != null && d.valor != null) {
-                constantes.add(nombre + " = " + d.valor);
-            }
-        }
-
-        if (!constantes.isEmpty()) {
-            renglones.add(new RenglonResumen(
-                    "Valores conocidos: " + String.join(", ", constantes),
-                    null));
-        }
-
-        Set<String> repetidas = new LinkedHashSet<>();
-        Set<String> sustituirCse = new HashSet<>();
-
-        for (Map.Entry<String, String> e : renombres.entrySet()) {
-            String viejo = e.getKey();
-            String nuevo = e.getValue();
-
-            if (!cadena.contains(viejo) || !cadena.contains(nuevo)) {
-                continue;
-            }
-
-            DatoCadena dv = datos.get(viejo);
-            DatoCadena dn = datos.get(nuevo);
-
-            sustituirCse.add(viejo);
-            sustituirCse.add(nuevo);
-
-            if (dv != null) {
-                repetidas.add(dv.expresion);
-            }
-            if (dn != null) {
-                repetidas.add(dn.expresion);
-            }
-        }
-
-        Set<String> visitados = new HashSet<>();
-        String expresionCse = renderizar(variable, datos, sustituirCse,
-                visitados);
-
-        if (!repetidas.isEmpty()) {
-            String titulo = "Subexpresión repetida: "
-                    + String.join(" = ", repetidas)
-                    + "  ->  se calcula una sola vez";
-            renglones.add(new RenglonResumen(titulo,
-                    variable + " = " + expresionCse));
-        } else {
-            renglones.add(new RenglonResumen(null,
-                    variable + " = " + expresionCse));
-        }
-
-        Set<String> sustituirPlegado = new HashSet<>(sustituirCse);
-        List<String> plegados = new ArrayList<>();
-
-        for (String nombre : visitados) {
-            DatoCadena d = datos.get(nombre);
-
-            if (d == null || d.valor == null) {
-                continue;
-            }
-
-            if (!d.op.equals("*") && !d.op.equals("/")) {
-                continue;
-            }
-
-            String izq = renderizar(d.arg1, datos, sustituirCse, null);
-            String der = renderizar(d.arg2, datos, sustituirCse, null);
-            plegados.add(izq + " " + d.op + " " + der + " = " + d.valor);
-            sustituirPlegado.add(nombre);
-        }
-
-        String expresionPlegada = renderizar(variable, datos,
-                sustituirPlegado, null);
-
-        if (!expresionPlegada.equals(expresionCse)) {
-            String titulo = plegados.isEmpty() ? null
-                    : "Plegado: " + String.join(", ", plegados);
-            renglones.add(new RenglonResumen(titulo,
-                    variable + " = " + expresionPlegada));
-        }
-
-        DatoCadena datoFinal = datos.get(variable);
-
-        if (datoFinal.valor != null) {
-            renglones.add(new RenglonResumen("Resultado",
-                    variable + " = " + datoFinal.valor));
-        }
-
-        int numero = 1;
-
-        for (RenglonResumen r : renglones) {
-            sb.append('\n').append(numero++).append(") ");
-
-            if (r.titulo != null) {
-                sb.append(r.titulo);
-            }
-            if (r.detalle != null) {
-                if (r.titulo != null) {
-                    sb.append('\n').append("   ");
-                }
-                sb.append(r.detalle);
-            }
-            sb.append('\n');
-        }
-
-        return sb.toString();
-    }
-
-    /**
-     * Construye la información simbólica de los cuádruplos originales que
-     * preceden a la definición de la variable.
-     */
-    private Map<String, DatoCadena> construirDatosCadena(String variable) {
-        Map<String, DatoCadena> datos = new LinkedHashMap<>();
-        int limite = -1;
-
-        for (int i = 0; i < original.size(); i++) {
-            GeneradorCodigoIntermedio.Cuadruplo c = original.get(i);
-
-            if (c.resultado.equals(variable)) {
-                limite = i;
-                break;
-            }
-        }
-
-        if (limite < 0) {
-            return datos;
-        }
-
-        for (int i = 0; i <= limite; i++) {
-            GeneradorCodigoIntermedio.Cuadruplo c = original.get(i);
-
-            if (esEtiqueta(c.op) || c.op.equals("imprimir")
-                    || c.op.equals("leer") || c.op.equals("irA")
-                    || c.op.equals("siFalso")) {
-                continue;
-            }
-
-            String expresion;
-            Integer valor = null;
-
-            if (c.op.equals("=")) {
-                expresion = c.arg1;
-                valor = valorDe(c.arg1, datos);
-
-            } else if (esOperadorPlegable(c.op)) {
-                expresion = c.arg1 + " " + c.op + " " + c.arg2;
-                Integer izq = valorDe(c.arg1, datos);
-                Integer der = valorDe(c.arg2, datos);
-
-                if (izq != null && der != null) {
-                    String resultado = plegarOperacion(c.op, izq, der);
-
-                    if (resultado != null) {
-                        valor = Integer.valueOf(resultado);
-                    }
-                }
-            } else {
-                continue;
-            }
-
-            datos.put(c.resultado,
-                    new DatoCadena(c.op, c.arg1, c.arg2, expresion, valor));
-        }
-
-        return datos;
-    }
-
-    /** Valor entero de un literal o de un nombre ya calculado. */
-    private Integer valorDe(String nombre, Map<String, DatoCadena> datos) {
-        if (esLiteralEntero(nombre)) {
-            return Integer.valueOf(nombre);
-        }
-
-        DatoCadena d = datos.get(nombre);
-        return d == null ? null : d.valor;
-    }
-
-    /** Añade a {@code cadena} los nombres que alimentan a otro nombre. */
-    private void recolectarCadena(String nombre,
-            Map<String, DatoCadena> datos, Set<String> cadena) {
-
-        if (nombre == null || !datos.containsKey(nombre)
-                || !cadena.add(nombre)) {
-            return;
-        }
-
-        DatoCadena d = datos.get(nombre);
-        recolectarCadena(d.arg1, datos, cadena);
-        recolectarCadena(d.arg2, datos, cadena);
-    }
-
-    /** Renderiza la cadena como expresión infija, sustituyendo nombres. */
-    private String renderizar(String nombre, Map<String, DatoCadena> datos,
-            Set<String> sustituir, Set<String> visitados) {
-        return renderizar(nombre, datos, sustituir, visitados, 0);
-    }
-
-    /** Implementación recursiva de {@link #renderizar}. */
-    private String renderizar(String nombre, Map<String, DatoCadena> datos,
-            Set<String> sustituir, Set<String> visitados,
-            int prioridadPadre) {
-
-        if (visitados != null) {
-            visitados.add(nombre);
-        }
-
-        DatoCadena d = datos.get(nombre);
-
-        if (d == null) {
-            return nombre;
-        }
-
-        if (sustituir.contains(nombre) && d.valor != null) {
-            return String.valueOf(d.valor);
-        }
-
-        if (d.op.equals("=")) {
-            return renderizar(d.arg1, datos, sustituir, visitados,
-                    prioridadPadre);
-        }
-
-        if (esOperadorPlegable(d.op)) {
-            int prioridad = prioridadOperador(d.op);
-            String izq = renderizar(d.arg1, datos, sustituir, visitados,
-                    prioridad);
-            String der = renderizar(d.arg2, datos, sustituir, visitados,
-                    prioridad + 1);
-            String texto = izq + " " + d.op + " " + der;
-            return prioridad < prioridadPadre ? "(" + texto + ")" : texto;
-        }
-
-        return d.expresion;
-    }
-
-    /** Prioridad de los operadores para escribir menos paréntesis. */
-    private int prioridadOperador(String op) {
-        if (op.equals("+") || op.equals("-") || op.equals("==")
-                || op.equals("!=")) {
-            return 1;
-        }
-        if (op.equals("<") || op.equals(">") || op.equals("<=")
-                || op.equals(">=")) {
-            return 2;
-        }
-        return 3;
-    }
-
-    /** Incluye alias introducidos por CSE para no perder pasos de la traza. */
-    private Set<String> expandirConRenombres(Set<String> nombres) {
-        Set<String> expandidos = new HashSet<>(nombres);
-        boolean cambio;
-
-        do {
-            cambio = false;
-
-            for (Map.Entry<String, String> e : renombres.entrySet()) {
-                if (expandidos.contains(e.getKey())
-                        && expandidos.add(e.getValue())) {
-                    cambio = true;
-                }
-                if (expandidos.contains(e.getValue())
-                        && expandidos.add(e.getKey())) {
-                    cambio = true;
-                }
-            }
-        } while (cambio);
-
-        return expandidos;
-    }
-
-    /** Indica si una línea de la traza menciona alguno de los nombres dados. */
-    private boolean mencionaAlgunNombre(String texto, Set<String> nombres) {
-        if (nombres.isEmpty()) {
-            return false;
-        }
-
-        String[] tokens = texto.split("[^A-Za-z0-9_]+");
-
-        for (String token : tokens) {
-            if (nombres.contains(token)) {
-                return true;
-            }
-        }
-
-        return false;
+    /** Crea una copia independiente de un cuádruplo. */
+    private GeneradorCodigoIntermedio.Cuadruplo copiarCuadruplo(
+            GeneradorCodigoIntermedio.Cuadruplo c) {
+        return new GeneradorCodigoIntermedio.Cuadruplo(
+                c.op, c.arg1, c.arg2, c.resultado);
     }
 
     /**
@@ -679,15 +185,10 @@ public class OptimizadorCodigo {
                 continue;
             }
 
-            String antes = textoCuadruplo(c);
-
             c.op = "=";
             c.arg1 = valor;
             c.arg2 = "_";
             cambio = true;
-
-            registrar("Plegado de constantes",
-                    antes + "  ->  " + textoCuadruplo(c));
         }
 
         return cambio;
@@ -809,10 +310,7 @@ public class OptimizadorCodigo {
             Map<String, String> constantes) {
 
         if (constantes.containsKey(c.arg1)) {
-            String antes = textoCuadruplo(c);
             c.arg1 = constantes.get(c.arg1);
-            registrar("Propagación de constantes",
-                    antes + "  ->  " + textoCuadruplo(c));
             return true;
         }
 
@@ -824,10 +322,7 @@ public class OptimizadorCodigo {
             Map<String, String> constantes) {
 
         if (constantes.containsKey(c.arg2)) {
-            String antes = textoCuadruplo(c);
             c.arg2 = constantes.get(c.arg2);
-            registrar("Propagación de constantes",
-                    antes + "  ->  " + textoCuadruplo(c));
             return true;
         }
 
@@ -860,19 +355,13 @@ public class OptimizadorCodigo {
                 ExpresionDisponible existente = disponibles.get(clave);
 
                 if (existente != null && !existente.temporal.equals(c.resultado)) {
-                    String antes = textoCuadruplo(c);
                     String viejo = c.resultado;
                     String nuevo = existente.temporal;
 
                     renombrar(lista, i + 1, viejo, nuevo);
-                    renombres.put(viejo, nuevo);
                     lista.remove(i);
                     i--;
                     cambio = true;
-
-                    registrar("Subexpresión común", antes
-                            + "  ->  eliminado; usos de "
-                            + viejo + " -> " + nuevo);
                 } else {
                     disponibles.put(clave,
                             new ExpresionDisponible(c.arg1, c.arg2, c.resultado));
@@ -1000,18 +489,15 @@ public class OptimizadorCodigo {
     private boolean reemplazarCopiaArg1(GeneradorCodigoIntermedio.Cuadruplo c,
             Map<String, String> copias, Set<String> sustituidas) {
 
-        String original = c.arg1;
-        String destino = copias.get(original);
+        String originalArg = c.arg1;
+        String destino = copias.get(originalArg);
 
-        if (destino == null || destino.equals(original)) {
+        if (destino == null || destino.equals(originalArg)) {
             return false;
         }
 
-        String antes = textoCuadruplo(c);
         c.arg1 = destino;
-        sustituidas.add(original);
-        registrar("Propagación de copias",
-                antes + "  ->  " + textoCuadruplo(c));
+        sustituidas.add(originalArg);
         return true;
     }
 
@@ -1019,18 +505,15 @@ public class OptimizadorCodigo {
     private boolean reemplazarCopiaArg2(GeneradorCodigoIntermedio.Cuadruplo c,
             Map<String, String> copias, Set<String> sustituidas) {
 
-        String original = c.arg2;
-        String destino = copias.get(original);
+        String originalArg = c.arg2;
+        String destino = copias.get(originalArg);
 
-        if (destino == null || destino.equals(original)) {
+        if (destino == null || destino.equals(originalArg)) {
             return false;
         }
 
-        String antes = textoCuadruplo(c);
         c.arg2 = destino;
-        sustituidas.add(original);
-        registrar("Propagación de copias",
-                antes + "  ->  " + textoCuadruplo(c));
+        sustituidas.add(originalArg);
         return true;
     }
 
@@ -1073,11 +556,8 @@ public class OptimizadorCodigo {
                 continue;
             }
 
-            String antes = textoCuadruplo(c);
             lista.remove(i);
             cambio = true;
-            registrar("Propagación de copias",
-                    antes + "  ->  copia eliminada");
         }
 
         return cambio;
@@ -1147,8 +627,9 @@ public class OptimizadorCodigo {
 
     /**
      * Eliminación de código muerto: se descarta todo cuádruplo que defina un
-     * valor nunca leído después. Nunca se eliminan imprimir, leer, saltos ni
-     * etiquetas. Al terminar se reenumeran las etiquetas y sus referencias.
+     * valor nunca leído después, repitiendo en cascada hasta que no haya más
+     * eliminaciones. Nunca se eliminan imprimir, leer, saltos ni etiquetas.
+     * Al terminar se reenumeran las etiquetas y sus referencias.
      *
      * @param lista cuádruplos a transformar (se modifican en sitio)
      * @return true si se eliminó algún cuádruplo o se renumeró alguna etiqueta
@@ -1157,23 +638,31 @@ public class OptimizadorCodigo {
             List<GeneradorCodigoIntermedio.Cuadruplo> lista) {
 
         boolean cambio = false;
-        boolean haySaltoAtras = contieneSaltoAtras(lista);
 
-        for (int i = lista.size() - 1; i >= 0; i--) {
-            GeneradorCodigoIntermedio.Cuadruplo c = lista.get(i);
+        while (true) {
+            boolean cambioPasada = false;
+            boolean haySaltoAtras = contieneSaltoAtras(lista);
 
-            if (!esEliminable(c)
-                    || seUsaDespues(c.resultado, lista, i, haySaltoAtras)) {
-                continue;
+            for (int i = lista.size() - 1; i >= 0; i--) {
+                GeneradorCodigoIntermedio.Cuadruplo c = lista.get(i);
+
+                if (!esEliminable(c)
+                        || seUsaDespues(c.resultado, lista, i, haySaltoAtras)) {
+                    continue;
+                }
+
+                lista.remove(i);
+                cambioPasada = true;
             }
 
-            String antes = textoCuadruplo(c);
-            lista.remove(i);
-            cambio = true;
-            registrar("Código muerto", antes + "  ->  eliminado");
-        }
+            if (renumerarEtiquetas(lista)) {
+                cambioPasada = true;
+            }
 
-        if (renumerarEtiquetas(lista)) {
+            if (!cambioPasada) {
+                break;
+            }
+
             cambio = true;
         }
 
@@ -1218,11 +707,8 @@ public class OptimizadorCodigo {
                         + ":";
 
                 if (!nueva.equals(c.op)) {
-                    String anterior = c.op;
                     c.op = nueva;
                     cambio = true;
-                    registrar("Código muerto",
-                            "etiqueta " + anterior + " -> " + nueva);
                 }
             }
 
@@ -1230,11 +716,8 @@ public class OptimizadorCodigo {
                 String nueva = mapa.get(c.resultado);
 
                 if (nueva != null && !nueva.equals(c.resultado)) {
-                    String anterior = c.resultado;
                     c.resultado = nueva;
                     cambio = true;
-                    registrar("Código muerto",
-                            "salto a " + anterior + " -> " + nueva);
                 }
             }
         }
@@ -1317,12 +800,9 @@ public class OptimizadorCodigo {
             return false;
         }
 
-        String antes = textoCuadruplo(c);
-
         c.op = "=";
         c.arg1 = valor;
         c.arg2 = "_";
-        registrar("Mirilla algebraica", antes + "  ->  " + textoCuadruplo(c));
         return true;
     }
 
@@ -1350,11 +830,7 @@ public class OptimizadorCodigo {
             return false;
         }
 
-        String antes = textoCuadruplo(siguiente);
         siguiente.arg1 = actual.arg1;
-        registrar("Mirilla (carga redundante)",
-                antes + "  ->  " + textoCuadruplo(siguiente)
-                        + "  [usando " + textoCuadruplo(actual) + "]");
         return true;
     }
 
@@ -1396,20 +872,14 @@ public class OptimizadorCodigo {
             if (c.op.equals("irA") && pos == i + 1) {
                 eliminar.add(i);
                 cambio = true;
-                registrar("Mirilla (salto)",
-                        textoCuadruplo(c) + "  ->  eliminado");
                 continue;
             }
 
             String destino = seguirSaltos(c.resultado, pos, lista, posiciones);
 
             if (!destino.equals(c.resultado)) {
-                String anterior = c.resultado;
                 c.resultado = destino;
                 cambio = true;
-                registrar("Mirilla (salto)",
-                        textoCuadruplo(c) + "  [destino " + anterior
-                                + " -> " + destino + "]");
             }
         }
 
@@ -1468,6 +938,22 @@ public class OptimizadorCodigo {
             sb.append(String.format("%-4d | %-10s | %-10s | %-10s | %s\n",
                     num, c.op, c.arg1, c.arg2, c.resultado));
             num++;
+        }
+
+        return sb.toString();
+    }
+
+    /** Informe de optimización: ORIGINAL y tabla completa por cada paso. */
+    public String formatearInforme() {
+        StringBuilder sb = new StringBuilder();
+
+        sb.append("ORIGINAL\n");
+        sb.append(formatear(original));
+
+        for (PasoReduccion paso : pasos) {
+            sb.append('\n');
+            sb.append(paso.nombre).append('\n');
+            sb.append(formatear(paso.estado));
         }
 
         return sb.toString();

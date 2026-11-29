@@ -3,27 +3,13 @@ variables
 varent a;
 varent b;
 varent c;
-varent d;
 varcad mensaje;
 varbool bandera;
 codigo
 a = 20;
 b = a * 4 + 2;
-c = 4 * (a+b) - 5 / (b+a) + (a+b);
+c = 4 * (a - b) - 5 / (b - a) + (a - b);
 printInt(c);
 mensaje = "hola";
-leerbol(bandera);
-printInt(a);
-printBool(bandera);
 ponerConsola(mensaje);
-printInt(4+9*5);
-
-d = 9 * (a+c) - 5 / (c+a) + (a+c);
-printInt(d);
-si (9 > 4) entonces
-    printInt(2);
-fin
-while (a < b)
-    a = a + 1;
-fin
 fin

@@ -1,0 +1,38 @@
+==============================================
+   CÓDIGO INTERMEDIO (TABLA DE CUÁDRUPLOS)
+==============================================
+Archivo analizado: valido
+----------------------------------------------
+a = 20
+t1 = a * 4
+t2 = t1 + 2
+b = t2
+t3 = a - b
+t4 = 4 * t3
+t5 = b - a
+t6 = 5 / t5
+t7 = t4 - t6
+t8 = a - b
+t9 = t7 + t8
+c = t9
+imprimir c
+mensaje = "hola"
+imprimir mensaje
+
+No   | Operador   | Operando 1 | Operando 2 | Resultado
+-----+------------+------------+------------+-----------
+1    | =          | 20         | _          | a
+2    | *          | a          | 4          | t1
+3    | +          | t1         | 2          | t2
+4    | =          | t2         | _          | b
+5    | -          | a          | b          | t3
+6    | *          | 4          | t3         | t4
+7    | -          | b          | a          | t5
+8    | /          | 5          | t5         | t6
+9    | -          | t4         | t6         | t7
+10   | -          | a          | b          | t8
+11   | +          | t7         | t8         | t9
+12   | =          | t9         | _          | c
+13   | imprimir   | c          | _          | _
+14   | =          | "hola"     | _          | mensaje
+15   | imprimir   | mensaje    | _          | _

@@ -1,0 +1,1 @@
+p#variablesvarenta;varentb;varentc;varcadmensaje;varboolbandera;codigoa=20;b=a*4+2;c=4*(a-b)-5/(b-a)+(a-b);printInt(c);mensaje="hola";ponerConsola(mensaje);fin
